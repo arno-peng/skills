@@ -118,6 +118,12 @@ For repeatable installs, prefer the included installer script instead of manual 
 
 [`interactive-star-map`](./general/docs/interactive-star-map/SKILL.md) turns a codebase, architecture document, or set of ideas into an offline 3D star map. Expand clusters, follow links between them, and inspect the source evidence. Workflows with a defined sequence can also replay a concrete example.
 
+Copy this prompt into Codex to install the skill and run an example.
+
+```text
+Please install and try the interactive star map skill in the current project. Clone the develop branch of https://github.com/arno-peng/skills.git into a temporary directory. From the current project root, use Python 3.9 or later to run scripts/install_skill.py interactive-star-map --target-dir .agents/skills from that clone. Then read .agents/skills/interactive-star-map/SKILL.md and create a replayable example in which a user submits an order and the system checks stock, creates the order, and returns the order number. Create a demo folder in the project, generate graph.json, and use the bundled build_star_map.py to build an offline star-map.html. Run these steps, verify that the HTML was generated, and give me the paths to both files.
+```
+
 Install it for a Codex project with Python 3.9 or later. Run these commands from the target project's root.
 
 ```bash

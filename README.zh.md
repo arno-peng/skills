@@ -118,6 +118,12 @@ skills/
 
 [`interactive-star-map`](./general/docs/interactive-star-map/SKILL.md) 把代码仓库、架构文档或一组想法变成离线 3D 星盘。你可以展开星团、沿连线导航并查看来源。对于执行顺序明确的流程，还可以回放一个具体样例。
 
+把下面整段提示词复制到 Codex，即可安装并试跑示例。
+
+```text
+请在当前项目安装并试跑交互星盘 skill。把 https://github.com/arno-peng/skills.git 的 develop 分支克隆到临时目录，然后从当前项目根目录用 Python 3.9+ 运行克隆仓库里的 scripts/install_skill.py interactive-star-map --target-dir .agents/skills。安装后直接读取 .agents/skills/interactive-star-map/SKILL.md，用“用户提交订单 → 校验库存 → 创建订单 → 返回订单号”做一个可回放的示例。在项目内新建示例目录，生成 graph.json，再用 skill 自带的 build_star_map.py 打包成可离线打开的 star-map.html。请直接执行，验证生成成功后把两个文件的路径发给我。
+```
+
 准备 Python 3.9 或更高版本。在目标项目的根目录运行以下命令，将 skill 安装到 Codex 的项目目录。
 
 ```bash
