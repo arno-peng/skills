@@ -125,9 +125,62 @@ const StarSky = (() => {
     });
   }
 
-  function nodeCloud(id) {
-    const next = rng(hash(id + "/dust"));
-    return { tilt: mix(-.73, .68, next()), wisps: cloudPoints(next, 16, true), stars: cloudPoints(next, 138) };
+  const queueStars = [
+    [-1.12, -.10, .26], [-.58, .16, .12], [0, .26, -.05], [.56, .17, -.20], [1.12, -.08, -.28]
+  ];
+  const forkStars = [
+    [-1.10, 0, .13], [-.48, .52, -.18], [.34, .48, -.24], [1.08, .04, .05],
+    [.34, -.48, .15], [-.48, -.52, .26]
+  ];
+
+  function constellationCloud(id, name) {
+    const next = rng(hash(id + "/constellation"));
+    let anchors, paths, density;
+    if (name === "queue" || name === "parallel") {
+      anchors = name === "queue" ? queueStars : forkStars;
+      paths = (name === "queue" ? [[0, 1, 2, 3, 4]] : [[0, 1, 2, 3], [0, 5, 4, 3]])
+        .map(line => line.map(index => anchors[index]));
+      density = name === "queue" ? 210 : 246;
+    } else {
+      const batch = name === "batch";
+      anchors = batch ? [[-.48, .15, -.19], [.47, -.14, .20]] : [[0, 0, 0]];
+      paths = anchors.flatMap(([x, y, z], core) => [0, Math.PI].map(phase =>
+        Array.from({ length: 22 }, (_, index) => {
+          const t = index / 21;
+          const angle = phase + t * 4.3 - core * .70;
+          const radius = .06 + t * (batch ? .69 : 1.02);
+          const sweep = Math.sin(angle) * radius;
+          return [x + Math.cos(angle) * radius, y + sweep * .59, z + sweep * .53];
+        })));
+      density = batch ? 238 : 166;
+    }
+
+    const stars = Array.from({ length: density }, (_, index) => {
+      const path = paths[index % paths.length];
+      const at = next() * (path.length - 1);
+      const left = path[Math.floor(at)];
+      const right = path[Math.ceil(at)];
+      const fringe = index % 7 === 0;
+      const drift = scale => (next() - next()) * scale;
+      const spread = fringe ? .46 : name === "queue" ? .13 : .16;
+      return {
+        x: mix(left[0], right[0], at % 1) + drift(spread),
+        y: mix(left[1], right[1], at % 1) + drift(spread),
+        z: mix(left[2], right[2], at % 1) + drift(fringe ? .52 : .24),
+        size: fringe ? .40 + next() * .54 : .43 + next() ** 1.8 * 1.12,
+        opacity: fringe ? .20 + next() * .26 : .30 + next() * .61,
+        phase: next() * TAU
+      };
+    });
+    return { name, anchors, paths, stars };
+  }
+
+  function nodeCloud(node, form) {
+    const next = rng(hash(node.id + "/dust"));
+    const cloud = { tilt: mix(-.73, .68, next()), wisps: cloudPoints(next, 16, true) };
+    if (node.kind === "cluster") cloud.constellation = constellationCloud(node.id, form ?? "galaxy");
+    else cloud.stars = cloudPoints(next, 40);
+    return cloud;
   }
 
   const nextGrain = rng(296218);
@@ -140,6 +193,7 @@ const StarSky = (() => {
     const ctx = canvas.getContext("2d");
     const root = model.data.rootId;
     const clouds = new Map();
+    const constellations = new Map(Object.entries(model.data.layout?.constellations ?? {}));
     const dust = rng(79017);
     const skyTints = ["#a0b5dc", "#cad8f7", "#e7c8ac", "#8798c5"];
     const field = Array.from({ length: 530 }, () => ({
@@ -350,7 +404,7 @@ const StarSky = (() => {
       const [opacity, captionOpacity] = { focus: [1, 1], primary: [1, .95], context: [.46, .68],
         background: [.20, 0], preview: [.56, .68], latent: [.27, 0], departing: [0, 0] }[role];
       return { radius, core: node.kind === "cluster" ? 2.2 : 3.35,
-        dustCount: clamp(Math.round(radius * 1.78), 13, node.kind === "cluster" ? 138 : 40),
+        dustCount: clamp(Math.round(radius * 1.78), 13, 40),
         mistCount: node.kind === "cluster" ? 11 : 6, opacity, captionOpacity,
         captionScale: clamp(zoomFactor, .79, 1.10), captionOffset: node.kind === "cluster" ? radius * .62 + 4 : 12 };
     }
@@ -517,7 +571,7 @@ const StarSky = (() => {
     }
 
     function cloudFor(entry) {
-      if (!clouds.has(entry.id)) clouds.set(entry.id, nodeCloud(entry.id));
+      if (!clouds.has(entry.id)) clouds.set(entry.id, nodeCloud(entry.node, constellations.get(entry.id)));
       return clouds.get(entry.id);
     }
 
@@ -567,6 +621,44 @@ const StarSky = (() => {
       }
     }
 
+    function drawConstellation(entry, constellation, project, opacity, time) {
+      const color = entry.location.color;
+      const radius = entry.appearance.radius;
+      const drawPoint = ([x, y, z]) => projectDust(entry, { x, y, z }, project);
+      const guideAlpha = opacity * (constellation.name === "queue" || constellation.name === "parallel" ? .16 : .07);
+      ctx.save();
+      ctx.strokeStyle = rgba(color, guideAlpha);
+      ctx.lineWidth = .65;
+      ctx.lineCap = "round";
+      for (const path of constellation.paths) {
+        ctx.beginPath();
+        for (const [index, anchor] of path.entries()) {
+          const point = drawPoint(anchor);
+          if (index === 0) ctx.moveTo(point.x, point.y);
+          else ctx.lineTo(point.x, point.y);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      const maxStars = Math.round(clamp(radius * (opacity < .32 ? 2.4 : 5.2), 28, constellation.stars.length));
+      const stars = constellation.stars.slice(0, maxStars).map(star => ({ star, point: projectDust(entry, star, project) }));
+      stars.sort((a, b) => a.point.scale - b.point.scale);
+      for (const { star, point } of stars) {
+        const depth = clamp(.65 + (point.scale - 1) * 1.7 - star.z * .35, .28, 1);
+        const light = .92 + Math.sin(star.phase + time * .30) * .08;
+        const size = clamp(star.size * point.scale * (.68 + depth * .41), .31, 1.72);
+        const tint = depth > .78 && star.size > 1.23 ? "#fff2e0" : color;
+        circle(point.x, point.y, size, rgba(tint, opacity * light * star.opacity * depth));
+      }
+      for (const [index, anchor] of constellation.anchors.entries()) {
+        const point = drawPoint(anchor);
+        const size = clamp(radius * .049 * point.scale, 1.23, constellation.name === "batch" ? 2.72 : 2.15);
+        const brightness = constellation.name === "queue" ? .56 + .083 * index : .88;
+        spark(point, size, color, opacity * brightness);
+      }
+    }
+
     function drawNodeStars(entry, project, selected, time) {
       const { core, dustCount } = entry.appearance;
       const color = entry.location.color;
@@ -575,21 +667,24 @@ const StarSky = (() => {
         spark(entry, entry.node.kind === "cluster" ? 1.8 : 1.48, color, opacity * .85);
         return;
       }
+      const cloud = cloudFor(entry);
+      if (cloud.constellation) {
+        drawConstellation(entry, cloud.constellation, project, opacity, time);
+        return;
+      }
       const grains = opacity < .26 ? Math.ceil(dustCount * .46) : dustCount;
-      for (const star of cloudFor(entry).stars.slice(0, grains)) {
+      for (const star of cloud.stars.slice(0, grains)) {
         const point = projectDust(entry, star, project);
         const light = .91 + Math.sin(star.phase + time * .30) * .08;
         circle(point.x, point.y, clamp(star.size * point.scale, .34, 1.62), rgba(color, opacity * light * star.opacity * .68));
       }
-      if (entry.node.kind !== "cluster") {
-        spark(entry, core, color, opacity);
-        if (entry.node.kind === "state" || entry.id === selected) {
-          ctx.strokeStyle = rgba(color, opacity * .56);
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.ellipse(entry.x, entry.y, core * 2.13, core * 1.77, -.22, 0, TAU);
-          ctx.stroke();
-        }
+      spark(entry, core, color, opacity);
+      if (entry.node.kind === "state" || entry.id === selected) {
+        ctx.strokeStyle = rgba(color, opacity * .56);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(entry.x, entry.y, core * 2.13, core * 1.77, -.22, 0, TAU);
+        ctx.stroke();
       }
     }
 

@@ -14,6 +14,7 @@ ASSETS = Path(__file__).resolve().parents[1] / "assets"
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 PORT_KINDS = {"data", "call", "trigger"}
 NODE_KINDS = {"cluster", "operation", "event", "state", "concept"}
+CONSTELLATION_FORMS = {"queue", "batch", "parallel", "galaxy"}
 RELATIONS = {"cause", "prerequisite", "supports", "opposes", "relates"}
 PROCESSORS = {"cpu", "mixed", "gpu", "device", "host-device"}
 BOTTLENECKS = {"lock", "files", "cpu", "upload", "gpu", "network", "trigger", "device"}
@@ -226,6 +227,13 @@ def validate(graph):
     for identifier, color in colors.items():
         require(identifier in nodes and isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color),
                 identifier, "expected a known node and a six-digit hex color")
+    constellations = layout.get("constellations", {})
+    require(isinstance(constellations, dict), "layout.constellations", "expected an object")
+    for identifier, form in constellations.items():
+        location = f"layout.constellations.{identifier}"
+        require(identifier in nodes and nodes[identifier]["kind"] == "cluster", location, "expected a cluster ID")
+        require(isinstance(form, str) and form in CONSTELLATION_FORMS,
+                location, "expected queue, batch, parallel, or galaxy")
     if "primaryScenario" in layout:
         require(isinstance(layout["primaryScenario"], str) and layout["primaryScenario"] in scenarios,
                 "layout.primaryScenario", "expected a known scenario")
