@@ -118,10 +118,10 @@ For repeatable installs, prefer the included installer script instead of manual 
 
 [`interactive-star-map`](./general/docs/interactive-star-map/SKILL.md) turns a codebase, architecture document, or set of ideas into an offline 3D star map. Expand clusters, follow links between them, and inspect the source evidence. Workflows with a defined sequence can also replay a concrete example.
 
-Copy this prompt into Codex to install the skill and run an example.
+Copy this prompt into Codex to install the skill and get the bundled offline demo.
 
 ```text
-Please install and try the interactive star map skill in the current project. Clone the develop branch of https://github.com/arno-peng/skills.git into a temporary directory. From the current project root, use Python 3.9 or later to run scripts/install_skill.py interactive-star-map --target-dir .agents/skills from that clone. Then read .agents/skills/interactive-star-map/SKILL.md and create a replayable example in which a user submits an order and the system checks stock, creates the order, and returns the order number. Create a demo folder in the project, generate graph.json, and use the bundled build_star_map.py to build an offline star-map.html. Run these steps, verify that the HTML was generated, and give me the paths to both files.
+Please install interactive-star-map in the current project. Clone the develop branch of https://github.com/arno-peng/skills.git into a temporary directory. From the project root, use Python 3.9 or later to run the cloned repository's scripts/install_skill.py interactive-star-map --target-dir .agents/skills. Then verify that the installed skill includes examples/demo.html and give me a clickable local link to the bundled order-flow demo.
 ```
 
 Install it for a Codex project with Python 3.9 or later. Run these commands from the target project's root.
@@ -130,6 +130,8 @@ Install it for a Codex project with Python 3.9 or later. Run these commands from
 git clone --branch develop --single-branch https://github.com/arno-peng/skills.git ../arno-skills
 python3 ../arno-skills/scripts/install_skill.py interactive-star-map --target-dir .agents/skills
 ```
+
+The installer prints a local URL for the built-in order demo. Open it to replay FIFO queuing, batch processing, and parallel checks. The demo runs offline.
 
 In Codex, open the project and send a request like this. Replace the example paths with your own source material.
 

@@ -66,6 +66,9 @@ def install_skill(entry: Dict, repo_root: Path, target_dir: Path, force: bool) -
     target_dir.mkdir(parents=True, exist_ok=True)
     shutil.copytree(source_dir, destination)
     print(f"Installed {entry['name']} -> {destination}")
+    demo = destination / "examples" / "demo.html"
+    if demo.is_file():
+        print(f"Demo preview: {demo.as_uri()}")
 
 
 def main() -> int:

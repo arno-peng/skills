@@ -1,0 +1,2901 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>交互星图</title>
+  <style>:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #eaf1ff;
+  background: #060913;
+  --muted: #aab8d0;
+  --line: #b5cafa2b;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --shared: #ffcc91;
+  --mint: #85ecd4;
+  --violet: #c3adff;
+  --hot: #ffca8a;
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; overflow: hidden; }
+p, h1, h2, h3 { margin: 0; }
+button, textarea { color: inherit; font: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid #eef3ff; outline-offset: 4px; }
+.world {
+  --panel-inset: clamp(12px, 2.5vw, 32px); --panel-surface: #0a1426ab;
+  --tone: var(--shared); --panel-border: #a0b9f040; --inspector-width: 344px;
+  position: relative; isolation: isolate; width: 100%; height: 100dvh; min-height: 310px; overflow: hidden;
+}
+#sky { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.world.dragging #sky { cursor: grabbing; }
+.world.over-flow:not(.dragging) #sky { cursor: pointer; }
+.mast {
+  position: absolute; z-index: 5; top: 0; left: 0; right: 0; display: flex; justify-content: space-between;
+  align-items: center; padding: 19px clamp(15px, 3.3vw, 54px); gap: 15px; pointer-events: none;
+  background: linear-gradient(#070a16d9, #070a1660 74%, transparent);
+}
+.brand, .view-tools, .flow-legend, .camera-tools { display: flex; align-items: center; }
+.brand { gap: 8px; font-size: .82rem; font-weight: 690; letter-spacing: .02em; color: #e5ecfb; white-space: nowrap; }
+.brand-mark {
+  height: 26px; width: 26px; display: grid; place-items: center; background: #b8d2ff18;
+  border-radius: 7px; color: #cbe1ff; font: 700 .75rem var(--mono); border: 1px solid #b8d2ff31;
+}
+.version { margin-left: 4px; font: .66rem var(--mono); color: #b6c4dc; }
+.view-tools, .camera-tools { gap: 4px; pointer-events: auto; }
+.camera-tools {
+  display: flex; padding: 3px; border-radius: 11px; background: #10172bc7; border: 1px solid var(--line);
+  backdrop-filter: blur(14px);
+}
+.control {
+  min-width: 37px; min-height: 34px; display: inline-grid; place-items: center; padding: 0 9px; border: 0; border-radius: 7px;
+  background: transparent; color: #b9c6df; font-size: .76rem; font-weight: 640; white-space: nowrap;
+  transition: color .16s, background-color .16s, transform .16s;
+}
+.control:hover { background: #aebff322; color: #fff; }
+.control:active { transform: scale(.95); }
+.control[aria-pressed="true"] { color: #f0f5ff; background: #a4baff2f; }
+.follow-tools { position: relative; }
+.follow-button { background: #90e8cf22; color: #bcffec; border: 1px solid #90e8cf48; }
+.follow-button:hover { background: #90e8cf39; }
+.follow-choices {
+  position: absolute; top: calc(100% + 7px); right: 0; min-width: 139px; display: grid; gap: 4px;
+  padding: 5px; border-radius: 9px; border: 1px solid var(--line); background: #10192ef5;
+}
+.follow-choices .control { justify-content: start; }
+.camera-tools .control { font: 650 .94rem var(--mono); }
+.camera-tools .pause-label { font: 650 .74rem system-ui, sans-serif; }
+.hero {
+  position: absolute; z-index: 2; top: clamp(70px, 11vh, 110px); left: clamp(16px, 5vw, 82px);
+  pointer-events: none; text-shadow: 0 3px 26px #070a16;
+}
+.hero h1 { color: #f0f5ff; font-weight: 660; font-size: clamp(1.68rem, 3.3vw, 3.25rem); letter-spacing: -.064em; line-height: 1.08; }
+.hero p { color: #b5c5e0; margin-top: 9px; font-size: clamp(.72rem, 1vw, .9rem); letter-spacing: .06em; }
+#labels { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+.star, .nebula-name {
+  position: absolute; margin: 0; top: 0; left: 0; border: 0;
+  color: var(--tone, var(--shared)); background: transparent; pointer-events: auto;
+}
+.star {
+  display: flex; flex-direction: column; align-items: center; justify-content: start; gap: 2px;
+  min-height: 42px; min-width: 44px; padding: 0 2px; border-radius: 8px;
+  text-shadow: 0 1px 4px #070a16, 0 1px 6px #070a16, 0 3px 9px #070a16;
+  will-change: transform, opacity; transform-origin: center top; transition: opacity .25s ease;
+}
+.star-core { display: block; height: 24px; width: 30px; }
+.star.caption-muted { pointer-events: none; }
+.star.caption-muted .star-core { pointer-events: auto; }
+.star-risk {
+  position: absolute; top: 6px; left: calc(50% + 8px); pointer-events: none;
+  color: var(--hot); font-size: .55rem; line-height: 1; text-shadow: 0 0 6px #ffbc687a, 0 1px 4px #070a16;
+}
+.star-caption {
+  display: block; color: #dae5fc; font-size: .71rem; font-weight: 650; line-height: 1.22;
+  border-radius: 5px; padding: 2px 3px; white-space: nowrap; transition: color .17s, background .17s, opacity .25s ease;
+}
+.star:hover .star-caption, .star[aria-pressed="true"] .star-caption {
+  color: #f9fbff; background: #171f36e8;
+}
+.star.trace-lit .star-caption {
+  color: #fff; background: #14223c;
+  box-shadow: inset 0 -1px var(--tone), 0 0 13px #a4baff38;
+}
+.star:focus-visible .star-caption { background: #171f36; }
+.star.kind-port { min-width: 32px; }
+.star.kind-port .star-caption { color: var(--tone); font: 600 .61rem var(--mono); }
+.star.kind-endpoint .star-caption { color: #fff1dd; font-size: .76rem; }
+.star.kind-worker { min-width: 20px; min-height: 28px; padding: 0; }
+.star.kind-worker .star-caption { color: #d2c2fa; font: .54rem var(--mono); padding: 0; }
+.star.kind-join { pointer-events: auto; min-width: 28px; }
+.star.kind-join .star-caption { color: var(--violet); font-size: .62rem; }
+.nebula-name {
+  display: flex; gap: 5px; align-items: center; padding: 5px 8px; border: 1px solid transparent; border-radius: 6px;
+  white-space: nowrap; font-weight: 620; font-size: .75rem; transform-origin: center;
+  text-shadow: 0 1px 4px #040612, 0 1px 9px #040612, 0 1px 16px #040612;
+  transition: background .16s, border-color .16s, color .16s, opacity .25s ease;
+}
+.nebula-name:hover, .nebula-name[aria-pressed="true"] { background: #101b2c; border-color: var(--tone); color: #f4f9ff; }
+.nebula-risk { color: #ffd397; font-size: .48rem; line-height: 1; }
+.nebula-mode { padding: 1px 4px; border-radius: 4px; color: var(--tone); background: #9db9f124; font-size: .6rem; }
+.nebula-name.aggregate-domain { padding: 8px 12px; font-size: 1.08rem; letter-spacing: .05em; }
+.nebula-name.aggregate-area { padding: 7px 10px; font-size: 1rem; }
+.nebula-name.aggregate-route { padding: 6px 9px; font-size: .92rem; letter-spacing: .015em; }
+.nebula-name.aggregate-phase { font-size: .79rem; }
+.nebula-tier { font: 580 .57rem var(--mono); opacity: .72; }
+.nebula-name.stream-label {
+  min-height: 24px; max-width: 130px; padding: 3px 6px; gap: 5px;
+  border-color: var(--stream-border); background: #0d172be8; font-size: .66rem; text-shadow: none;
+}
+.nebula-name.stream-label:hover { border-color: var(--tone); }
+.nebula-name.stream-label.short-port { min-height: 19px; max-width: 103px; padding-block: 2px; gap: 3px; }
+.stream-label small { flex: none; font-size: .58rem; opacity: .78; }
+.stream-label span { overflow: hidden; text-overflow: ellipsis; }
+.bottom {
+  position: absolute; z-index: 4; bottom: 18px; left: clamp(12px, 3.3vw, 54px); right: clamp(12px, 3.3vw, 54px);
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; pointer-events: none;
+}
+.help { color: #abbad6; font-size: .73rem; line-height: 1.5; text-shadow: 0 1px 8px #030511; }
+.flow-legend { flex-wrap: wrap; gap: 8px 13px; font-size: .7rem; white-space: nowrap; color: #c9d6ee; text-shadow: 0 1px 8px #030511; }
+.swatch { display: inline-block; margin-right: 4px; font-weight: 800; }
+.swatch.serial { color: var(--mint); }
+.swatch.parallel { color: var(--violet); }
+.swatch.batch { color: var(--shared); }
+.swatch.hot { color: var(--hot); }
+.flow-tooltip {
+  position: absolute; z-index: 4; top: 0; left: 0; pointer-events: none; max-width: calc(100vw - 24px); overflow-wrap: anywhere;
+  background: #131d33ee; padding: 6px 9px; color: #eef4ff; font-size: .71rem; border: 1px solid var(--line); border-radius: 7px;
+}
+.trace-section { padding: 8px 12px 10px; --trace-tone: var(--tone); }
+.trace-entry { align-self: start; color: var(--tone); }
+.trace-entry:focus-visible { outline-offset: -2px; }
+.trace-head, .trace-choices { display: flex; align-items: center; gap: 5px; }
+.trace-head { justify-content: space-between; color: var(--trace-tone); }
+.trace-actions { display: flex; flex-shrink: 0; align-items: center; gap: 4px; }
+.trace-head strong { font-size: .75rem; font-weight: 660; }
+.trace-head .control, .trace-choices .control { min-height: 25px; min-width: 0; font-size: .67rem; padding: 0 6px; }
+.trace-head .control { background: #aec5ff16; }
+.trace-choices { margin-top: 5px; border-top: 1px solid var(--line); padding-top: 5px; }
+.trace-status { margin: 4px 0 7px; font-size: .68rem; color: #dbe6fb; min-height: 1.5em; line-height: 1.5; }
+.trace-progress { height: 3px; border-radius: 3px; background: #9db9ec2e; }
+.trace-progress span { display: block; width: 100%; height: 100%; border-radius: 3px; background: var(--trace-tone); transform-origin: left; transform: scaleX(0); }
+.level-bar {
+  position: absolute; z-index: 7; top: calc(clamp(70px, 11vh, 110px) + 86px); left: clamp(16px, 5vw, 82px);
+  display: flex; align-items: center; max-width: calc(100% - 32px); min-width: 0;
+  padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: #0d172bd4;
+}
+.level-path { display: flex; flex-wrap: wrap; align-items: center; gap: 1px; }
+.level-label { color: #a9bddc; font-size: .67rem; padding: 0 4px; }
+.level-label[aria-current="location"] { color: #eaf4ff; }
+.level-chevron { color: #92a5c5; font-size: .69rem; }
+.layer-toggle, .overview-button, .return-focus { flex-shrink: 0; border: 1px solid #839ec236; }
+.return-focus { color: #eaf4ff; background: #adccff12; }
+.layer-toggle[aria-pressed="true"] { color: #c2fff0; background: #66bfa036; }
+.child-list { display: flex; flex-wrap: wrap; gap: 5px; }
+.child-list .control { display: flex; gap: 5px; min-height: 28px; background: #aec5ff16; text-align: left; }
+.child-list .control:hover { background: #aec5ff29; }
+.exchange-list { display: grid; gap: 6px; }
+.exchange-list .control {
+  display: grid; gap: 3px; justify-items: start; min-width: 0; padding: 6px 8px;
+  text-align: left; background: #aec5ff16;
+}
+.exchange-list small { color: #bac9e0; font-size: .65rem; overflow-wrap: anywhere; }
+.exchange-guide {
+  display: grid; gap: 5px; margin-bottom: 8px; padding: 7px 9px;
+  border: 1px solid var(--line); border-radius: 8px; background: #aec5ff0a;
+  color: #c3d2eb; font-size: .71rem; line-height: 1.4;
+}
+.exchange-guide h3 { margin: 0; color: #eaf2ff; font-size: .76rem; }
+.exchange-guide ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; margin: 0; padding: 0; list-style: none; }
+.exchange-guide li { display: flex; align-items: center; gap: 5px; overflow-wrap: anywhere; }
+.exchange-guide .exchange-number {
+  display: inline-grid; place-items: center; flex: 0 0 1.45em; height: 1.45em;
+  border: 1px solid currentColor; border-radius: 50%; color: var(--exchange-tone);
+  font: 650 .69rem / 1 var(--mono);
+}
+.exchange-guide .exchange-direction { color: var(--exchange-tone); }
+.exchange-guide .to-device { --exchange-tone: #ffa59c; }
+.exchange-guide .to-app { --exchange-tone: #88b7fa; }
+.inspector {
+  z-index: 6; position: absolute; bottom: calc(var(--panel-inset) + 42px); right: var(--panel-inset); width: var(--inspector-width);
+  display: flex; flex-direction: column; max-height: min(34dvh, 330px); overflow: hidden;
+  border: 1px solid var(--panel-border); border-radius: 13px; background: var(--panel-surface);
+  box-shadow: 0 10px 36px #02040b59; backdrop-filter: blur(6px); animation: entry .22s cubic-bezier(.2,.85,.22,1) both;
+}
+.inspector.dock-left, .inspector[data-content="trace"], .inspector[data-content="collapsed"] { left: var(--panel-inset); right: auto; }
+.inspector[data-content="collapsed"] { width: max-content; }
+@keyframes entry { from { opacity: .4; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
+.inspector-bar { display: flex; align-items: start; justify-content: space-between; gap: 8px; flex: none; padding: 9px 10px 6px 12px; }
+.inspector-bar h2 { color: #f2f6ff; font-size: .96rem; line-height: 1.28; font-weight: 675; margin-top: 2px; }
+.inspector-location { color: var(--tone); font: 650 .7rem / 1.4 var(--mono); }
+.inspector-bar .control { flex: none; font-size: 1rem; min-height: 28px; min-width: 30px; padding: 0; }
+.inspector-tabs { display: flex; gap: 3px; flex: none; overflow-x: auto; scrollbar-width: none; padding: 1px 8px; border-bottom: 1px solid var(--line); }
+.inspector-tabs .control { flex: none; min-height: 29px; min-width: 0; padding: 0 7px; font-size: .71rem; border-radius: 6px; }
+.inspector-tabs .control[aria-pressed="true"] { color: var(--tone); background: #a9c5ff22; }
+.inspector-tabs .control:focus-visible { outline-offset: -2px; }
+.inspector-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.inspector-page { display: grid; align-content: start; gap: 7px; padding: 8px 12px 10px; }
+.summary { color: #d8e2f4; font-size: .78rem; line-height: 1.55; }
+.overview-flow { margin: 0; }
+.overview-flow > div { display: grid; grid-template-columns: 2em minmax(0, 1fr); gap: 7px; padding: 4px 0; }
+.overview-flow > div + div { border-top: 1px solid var(--line); }
+.overview-flow dt, .overview-flow dd { margin: 0; font-size: .75rem; line-height: 1.45; }
+.processor { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 6px; color: #bac9e0; font-size: .72rem; line-height: 1.45; }
+.processor strong { padding: 2px 6px; border-radius: 5px; background: #a2bbff21; color: #dbe7ff; font: 700 .7rem / 1.3 var(--mono); }
+.processor[data-processor="mixed"] strong { background: #d7b5fb21; color: #ead8ff; }
+.processor[data-processor="gpu"] strong { background: #85efd124; color: #a3f5de; }
+.processor-detail { flex: 1 1 12em; }
+.bottleneck {
+  padding: 6px 8px; border: 1px solid #e6ad5736; border-inline-start: 2px solid var(--hot);
+  border-radius: 7px; background: #ad722a21; color: #f2ddbe; font-size: .73rem; line-height: 1.45;
+}
+.bottleneck-kinds { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; margin-bottom: 3px; }
+.bottleneck-kinds strong { color: var(--hot); }
+.bottleneck-type { padding: 1px 5px; border-radius: 4px; background: #e6ad5726; color: #ffe7c3; font-size: .67rem; }
+.bottleneck details { margin-top: 4px; }
+.bottleneck details p { padding-bottom: 2px; }
+.bottleneck a { color: #ffce90; display: inline-block; margin-top: 3px; text-underline-offset: 3px; }
+.execution-note { color: #d8e2f4; font-size: .72rem; line-height: 1.5; padding-inline-start: 8px; border-inline-start: 2px solid var(--tone); }
+.execution-note strong { color: var(--tone); margin-inline-end: 6px; }
+.chips, .calls, .sources { list-style: none; padding: 0; margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chips li { color: var(--tone); font-weight: 630; font-size: .72rem; padding: 3px 6px; border-radius: 5px; background: #a0b9f019; }
+.calls { display: grid; gap: 7px; }
+.calls li { border-left: 2px solid #a0b9f042; padding-left: 8px; }
+.calls b { color: var(--tone); display: block; font-size: .67rem; margin-bottom: 3px; }
+.calls code { color: #e2eaff; font: .72rem / 1.5 var(--mono); overflow-wrap: anywhere; }
+.inspector-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 134px), 1fr)); gap: 6px; margin: 0; }
+.inspector-facts div { padding: 7px; border-radius: 7px; background: #aec5ff15; }
+dt { color: var(--tone); font-size: .72rem; font-weight: 700; }
+dd { margin: 3px 0 0; color: #e1eaff; font-size: .77rem; line-height: 1.55; overflow-wrap: anywhere; }
+.io-switch { display: flex; gap: 4px; align-self: start; justify-self: start; padding: 2px; border: 1px solid var(--line); border-radius: 8px; }
+.io-switch .control { min-height: 27px; padding-inline: 9px; border-radius: 5px; font-size: .71rem; }
+.io-switch .control[aria-pressed="true"] { color: var(--tone); background: #a9c5ff22; }
+.io-cards { display: grid; gap: 6px; }
+.io-card { min-width: 0; padding: 7px 9px; border: 1px solid #a0b9f024; border-radius: 8px; background: #a0b9f00e; }
+.io-card h3 { margin: 0; color: #eaf2ff; font-size: .78rem; line-height: 1.35; }
+.io-type { display: block; margin-top: 2px; color: var(--tone); font: .67rem / 1.3 var(--mono); overflow-wrap: anywhere; }
+.inlet-replays { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.inlet-replays .control { min-height: 27px; color: var(--tone); font-size: .7rem; text-align: left; }
+.io-parameters { display: grid; gap: 4px 8px; margin: 6px 0 0; }
+.io-parameters > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 7px; }
+.io-parameters dt { color: #c2d1eb; font: 600 .68rem / 1.4 var(--mono); overflow-wrap: anywhere; }
+.io-parameters dd { margin: 0; font-size: .7rem; line-height: 1.4; }
+.risk { padding: 0 7px; color: #f6d8a8; font-size: .75rem; line-height: 1.5; background: #92581d31; border: 1px solid #d99b5d35; border-radius: 7px; }
+.risk summary, .risk summary::marker { color: #ffd398; }
+.risk p { padding-bottom: 6px; }
+details { border-top: 1px solid var(--line); }
+summary { cursor: pointer; color: #e4ecff; font-size: .75rem; font-weight: 650; padding-block: 6px; }
+summary::marker { color: var(--tone); }
+.details { color: #bac7df; font-size: .77rem; line-height: 1.6; padding: 0 0 8px 17px; margin: 0; }
+.details li + li { margin-top: 4px; }
+.sources { display: grid; gap: 5px; padding-bottom: 9px; font-size: .77rem; }
+.sources a { color: var(--tone); text-underline-offset: 3px; }
+.sources small { color: #a7b6cf; font: .68rem var(--mono); margin-left: 6px; }
+textarea {
+  display: block; width: 100%; min-height: 85px; resize: vertical; font-size: .77rem; line-height: 1.55;
+  background: #080e20; border: 1px solid var(--line); border-radius: 6px; padding: 7px;
+}
+.note-actions, .link-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.note-actions .control, .link-jump .control { background: #a4baff25; color: #eaf1ff; }
+.note-status { color: #aab9d4; font-size: .7rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 640px) {
+  .mast { padding: 11px 12px; gap: 5px; }
+  .brand { gap: 5px; font-size: .71rem; }
+  .brand-mark { display: none; }
+  .version { font-size: .6rem; margin-left: 0; }
+  .view-tools { gap: 3px; }
+  .control { min-width: 29px; min-height: 33px; padding: 0 5px; font-size: .7rem; }
+  .hero { top: 58px; left: var(--panel-inset); }
+  .hero h1 { font-size: 1.64rem; }
+  .hero p { margin-top: 5px; font-size: .68rem; }
+  .level-bar { top: 106px; left: var(--panel-inset); max-width: calc(100% - 2 * var(--panel-inset)); min-height: 29px; }
+  .level-path { flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .level-path > * { flex-shrink: 0; }
+  .level-label { max-width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .trace-status { margin-block: 3px 4px; }
+  .bottom { bottom: 10px; gap: 5px; }
+  .help { display: none; }
+  .flow-legend { font-size: .59rem; gap: 4px; }
+  .star-caption { font-size: .59rem; padding: 1px 2px; }
+  .star.kind-endpoint .star-caption { font-size: .65rem; }
+  .nebula-name { font-size: .65rem; padding: 3px 4px; gap: 3px; }
+  .nebula-name.aggregate-domain { font-size: .91rem; padding: 6px 8px; }
+  .nebula-name.aggregate-area { font-size: .82rem; padding: 5px 7px; }
+  .nebula-name.aggregate-route { font-size: .72rem; padding: 4px 5px; }
+  .nebula-name.aggregate-phase { font-size: .66rem; }
+  .nebula-tier { display: none; }
+}
+@media (max-width: 900px) {
+  .world { --panel-inset: 12px; }
+  .inspector { max-height: min(29dvh, 220px); }
+  .inspector:not([data-content="collapsed"]) { right: var(--panel-inset); left: var(--panel-inset); width: auto; }
+}
+@media (max-height: 540px) {
+}
+@media (max-width: 450px) {
+  .world:has(.return-focus:not([hidden])) .version { display: none; }
+}
+@media (max-width: 375px) {
+  .world:has(.follow-button:not([hidden])) .version { display: none; }
+  .view-tools .control { padding-inline: 4px; font-size: .66rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+#labels, #streams, #packets { position: absolute; inset: 0; pointer-events: none; }
+#labels { z-index: 2; }
+#streams { z-index: 3; }
+#packets { z-index: 4; }
+#sky.dragging { cursor: grabbing; }
+#sky.on-stream:not(.dragging) { cursor: pointer; }
+.hero { max-width: min(85vw, 800px); }
+.hero p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.level-path .control { min-height: 24px; padding-inline: 4px; font-size: .67rem; text-align: left; }
+.nebula-label, .star-caption, .stream-label span { max-width: min(41vw, 245px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nebula-name[data-preview="true"] { font-size: .66rem; }
+.claims { margin: 0; padding-left: 16px; color: #d8e2f4; font-size: .74rem; line-height: 1.55; }
+.claims small { display: block; color: #a7b6cf; overflow-wrap: anywhere; }
+.trace-choices { flex-wrap: wrap; }
+.trace-choices .control[aria-pressed="true"] { color: var(--trace-tone); background: #a9c5ff22; }
+.route-popover {
+  position: absolute; z-index: 6; width: min(282px, 89vw); max-height: min(70%, 280px); overflow: auto;
+  display: grid; gap: 5px; padding: 8px; color: #e4edff; background: #10192ef2;
+  border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 10px 36px #02040b59;
+}
+.packet-label, .scene-cue {
+  position: absolute; top: 0; left: 0; pointer-events: none; max-width: min(55vw, 300px);
+  color: #f5f9ff; background: #0b1527ec; border: 1px solid var(--label-border, #91bbf979);
+  border-radius: 7px; padding: 3px 6px; font-size: .68rem; line-height: 1.35;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; transition: opacity .25s ease;
+}
+.scene-cue { z-index: 4; color: #ffe3bd; }
+.scene-cue[data-step="finish"] { border-color: #d6b47b86; color: #edf4ff; }
+@media (max-height: 540px) {
+  .world.detail-focus .hero { display: none; }
+  .world.detail-focus .level-bar { top: 53px; }
+}
+#trace-evidence { margin-top: 5px; min-height: 24px; }
+.trace-status {
+  height: 3em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
+.trace-source-content { max-height: min(17dvh, 130px); overflow: auto; }
+.inspector-page dd { white-space: pre-wrap; }
+.follow-choices { max-height: min(65dvh, 400px); overflow: auto; }
+</style>
+</head>
+<body>
+  <main class="world" id="scene" aria-label="交互星图">
+    <canvas id="sky" aria-label="可旋转的三维流程空间"></canvas>
+    <div id="labels" aria-label="可展开的星团和可查看的星子"></div>
+    <div id="streams" aria-label="可跳转的星辉"></div>
+    <div id="packets" aria-hidden="true"></div>
+    <header class="mast">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><span id="mode">交互星图</span></div>
+      <div class="view-tools">
+        <button class="control return-focus" id="up" type="button" hidden>← 返回</button>
+        <div class="follow-tools">
+          <button class="control follow-button" id="follow-route" type="button" aria-expanded="false" aria-controls="follow-choices" hidden>▶ 跟随全链路</button>
+          <div class="follow-choices" id="follow-choices" role="group" aria-label="选择一套操作" hidden></div>
+        </div>
+        <button type="button" class="control overview-button" id="overview" aria-pressed="true">全景</button>
+        <button type="button" class="control layer-toggle" id="layer-toggle" aria-pressed="false" title="同时显示下一级星团和数据流">叠加层级</button>
+      </div>
+    </header>
+    <div class="hero"><h1 id="title"></h1><p id="intro" hidden></p></div>
+    <nav class="level-bar" id="level-nav" aria-label="星团层级" hidden><div class="level-path" id="crumbs"></div></nav>
+    <div class="bottom">
+      <p class="help">点星团展开 · 点星辉飞往相邻星团 · 拖动旋转</p>
+      <div class="flow-legend" id="legend" aria-label="图例" hidden></div>
+      <div class="camera-tools" role="group" aria-label="相机和动画">
+        <button class="control pause-label" id="motion" type="button" aria-pressed="false">暂停流动</button>
+        <button class="control" id="zoom-out" type="button" aria-label="缩小">−</button>
+        <button class="control" id="zoom-in" type="button" aria-label="放大">+</button>
+      </div>
+    </div>
+    <div class="flow-tooltip" id="tip" role="status" hidden></div>
+    <div id="routes" class="route-popover" hidden></div>
+    <div id="cue" class="scene-cue" aria-hidden="true" hidden></div>
+    <aside class="inspector" id="dock" aria-labelledby="selected" hidden>
+      <header class="inspector-bar" id="inspector-header">
+        <div><div class="inspector-location" id="inspector-location"></div><h2 id="selected" tabindex="-1"></h2></div>
+        <button id="close-detail" class="control" type="button" aria-label="关闭详情">×</button>
+      </header>
+      <div class="inspector-tabs" id="inspector-tabs" role="group" aria-label="详情栏目"></div>
+      <div class="inspector-scroll" id="details"></div>
+      <section class="trace-section inspector-scroll" id="player" aria-labelledby="trace-heading" hidden>
+        <div class="trace-head">
+          <strong id="trace-heading">跟踪一份数据</strong>
+          <div class="trace-actions">
+            <button type="button" class="control" id="play">暂停</button>
+            <button type="button" class="control" id="replay">↻ 重播</button>
+            <button type="button" class="control" id="toggle" aria-controls="player" aria-expanded="true">‹ 收起</button>
+          </div>
+        </div>
+        <p class="trace-status" id="status" role="status"></p>
+        <div class="trace-progress" id="progress" role="progressbar" aria-label="本轮数据流进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+        <div id="trace-evidence"></div>
+        <div class="trace-choices" id="trace-choices" role="group" aria-label="选择样例入口"></div>
+      </section>
+      <button type="button" class="control trace-entry" id="trace-expand" aria-controls="player" aria-expanded="false" hidden>数据跟踪 ›</button>
+    </aside>
+    <p class="sr-only" role="status" id="announcement"></p>
+  </main>
+  <noscript>请启用 JavaScript 以浏览交互星图。</noscript>
+  <script type="application/json" id="graph-data">{"schemaVersion":1,"title":"订单队列与批量处理","mode":"code","description":"两笔模拟订单先排队，满两笔后按到达顺序取出一批。批内逐笔处理，每笔并行校验库存和核算金额，两路汇合后才建单并返回订单号。","rootId":"order-flow","nodes":[{"id":"order-flow","label":"订单队列与批量处理","kind":"cluster","parentId":null},{"id":"intake","label":"提交与排队","kind":"cluster","parentId":"order-flow","details":{"summary":"用户独立提交订单，队列按到达先后保存。"}},{"id":"batch","label":"批量处理","kind":"cluster","parentId":"order-flow","details":{"summary":"队列满两笔时取出一批，逐笔处理并记录回执。"}},{"id":"fulfillment","label":"校验与建单","kind":"cluster","parentId":"order-flow","details":{"summary":"同一笔订单并行校验库存与核算金额，两项通过后创建订单。"}},{"id":"receipt","label":"用户回执","kind":"cluster","parentId":"order-flow","details":{"summary":"为每笔订单返回订单号，再向批处理器确认完成。"}},{"id":"submit","label":"用户提交订单","kind":"event","parentId":"intake","details":{"input":"商品编号、购买数量","output":"带请求编号的订单请求"}},{"id":"queue","label":"FIFO 入队","kind":"operation","parentId":"intake","details":{"input":"带编号的订单请求","process":"将 A、B 按到达先后追加到队尾。"}},{"id":"worker","label":"批内逐笔处理","kind":"operation","parentId":"batch","details":{"input":"队首两笔订单及逐笔回执","process":"为批次分配编号，按 A、B 的顺序处理。","output":"每次发出一笔订单，收到上一笔完成回执后再发送下一笔。"}},{"id":"batch-done","label":"批次完成","kind":"state","parentId":"batch","details":{"output":"批次 BATCH-01 完成 2 笔，回执均已返回。"}},{"id":"dispatch-checks","label":"发起并行校验","kind":"operation","parentId":"fulfillment","details":{"input":"当前订单","process":"同时发起库存校验和金额核算。"}},{"id":"inventory","label":"校验库存","kind":"operation","parentId":"fulfillment","details":{"input":"商品、订购数量、可用库存","output":"库存是否满足本单需求"}},{"id":"pricing","label":"核算金额","kind":"operation","parentId":"fulfillment","details":{"input":"订购数量、商品单价","process":"按当前单价乘以数量，核算订单金额。","output":"确认后的订单金额"}},{"id":"checks-ready","label":"汇合校验结果","kind":"operation","parentId":"fulfillment","details":{"input":"库存结果与金额结果","process":"等两路结果都返回，且库存满足需求、金额已确认。","output":"允许创建订单的请求与确认金额"}},{"id":"create","label":"创建订单","kind":"operation","parentId":"fulfillment","details":{"input":"已通过两项检查的订单请求","output":"订单号和确认金额"}},{"id":"send-receipt","label":"返回订单号","kind":"operation","parentId":"receipt","details":{"input":"请求编号、订单号、金额","output":"向相应用户返回订单号，并回传完成回执。"}},{"id":"batch-window","label":"等待凑批","kind":"operation","parentId":"intake","details":{"process":"第一笔 A 等在队首，第二笔 B 到达后按原顺序形成一批。"}},{"id":"open-batch","label":"合批取单","kind":"operation","parentId":"batch","details":{"input":"队首订单 A 和 B","output":"已编号的批次 BATCH-01，保持 A 在 B 前。"}}],"ports":[{"id":"enqueue-out","nodeId":"submit","direction":"out","kind":"data","payloadType":"order-request","label":"请求入队","fields":{"requestId":"请求编号","sku":"商品","quantity":"订购数量"}},{"id":"enqueue-in","nodeId":"queue","direction":"in","kind":"data","payloadType":"order-request","label":"请求入队","fields":{"requestId":"请求编号","sku":"商品","quantity":"订购数量"}},{"id":"dequeue-batch-out","nodeId":"batch-window","direction":"out","kind":"data","payloadType":"order-batch","label":"按到达顺序取出一批","fields":{"batchId":"批次编号","requests":"队首两笔请求"}},{"id":"dequeue-batch-in","nodeId":"open-batch","direction":"in","kind":"data","payloadType":"order-batch","label":"按到达顺序取出一批","fields":{"batchId":"批次编号","requests":"队首两笔请求"}},{"id":"dispatch-item-out","nodeId":"worker","direction":"out","kind":"data","payloadType":"order-request","label":"派发一笔订单","fields":{"batchId":"所属批次","requestId":"当前请求"}},{"id":"dispatch-item-in","nodeId":"dispatch-checks","direction":"in","kind":"data","payloadType":"order-request","label":"派发一笔订单","fields":{"batchId":"所属批次","requestId":"当前请求"}},{"id":"check-stock-out","nodeId":"dispatch-checks","direction":"out","kind":"data","payloadType":"stock-request","label":"发起库存校验","fields":{"sku":"商品","quantity":"所需数量"}},{"id":"check-stock-in","nodeId":"inventory","direction":"in","kind":"data","payloadType":"stock-request","label":"发起库存校验","fields":{"sku":"商品","quantity":"所需数量"}},{"id":"calculate-amount-out","nodeId":"dispatch-checks","direction":"out","kind":"data","payloadType":"pricing-request","label":"发起金额核算","fields":{"sku":"商品","quantity":"所需数量","unitPrice":"单价"}},{"id":"calculate-amount-in","nodeId":"pricing","direction":"in","kind":"data","payloadType":"pricing-request","label":"发起金额核算","fields":{"sku":"商品","quantity":"所需数量","unitPrice":"单价"}},{"id":"stock-result-out","nodeId":"inventory","direction":"out","kind":"data","payloadType":"stock-result","label":"返回库存结果","fields":{"available":"可用库存","passed":"库存是否满足订单"}},{"id":"stock-result-in","nodeId":"checks-ready","direction":"in","kind":"data","payloadType":"stock-result","label":"返回库存结果","fields":{"available":"可用库存","passed":"库存是否满足订单"}},{"id":"amount-result-out","nodeId":"pricing","direction":"out","kind":"data","payloadType":"pricing-result","label":"返回核算金额","fields":{"total":"确认金额"}},{"id":"amount-result-in","nodeId":"checks-ready","direction":"in","kind":"data","payloadType":"pricing-result","label":"返回核算金额","fields":{"total":"确认金额"}},{"id":"create-approved-order-out","nodeId":"checks-ready","direction":"out","kind":"data","payloadType":"approved-order","label":"两项完成后建单","fields":{"requestId":"请求编号","total":"确认金额"}},{"id":"create-approved-order-in","nodeId":"create","direction":"in","kind":"data","payloadType":"approved-order","label":"两项完成后建单","fields":{"requestId":"请求编号","total":"确认金额"}},{"id":"deliver-receipt-out","nodeId":"create","direction":"out","kind":"data","payloadType":"order-receipt","label":"发送订单号","fields":{"requestId":"请求编号","orderNumber":"订单号","total":"确认金额"}},{"id":"deliver-receipt-in","nodeId":"send-receipt","direction":"in","kind":"data","payloadType":"order-receipt","label":"发送订单号","fields":{"requestId":"请求编号","orderNumber":"订单号","total":"确认金额"}},{"id":"acknowledge-item-out","nodeId":"send-receipt","direction":"out","kind":"data","payloadType":"completed-item","label":"逐笔确认完成","fields":{"requestId":"请求编号","orderNumber":"已返回的订单号"}},{"id":"acknowledge-item-in","nodeId":"worker","direction":"in","kind":"data","payloadType":"completed-item","label":"逐笔确认完成","fields":{"requestId":"请求编号","orderNumber":"已返回的订单号"}},{"id":"finish-batch-out","nodeId":"worker","direction":"out","kind":"data","payloadType":"batch-summary","label":"提交批次结果","fields":{"orderNumbers":"本批已返回的订单号","processed":"已处理的订单数"}},{"id":"finish-batch-in","nodeId":"batch-done","direction":"in","kind":"data","payloadType":"batch-summary","label":"提交批次结果","fields":{"orderNumbers":"本批已返回的订单号","processed":"已处理的订单数"}},{"id":"buffer-order-out","nodeId":"queue","direction":"out","kind":"data","payloadType":"order-request","label":"追加到待处理队列","fields":{"requestId":"按到达顺序追加的订单编号"}},{"id":"buffer-order-in","nodeId":"batch-window","direction":"in","kind":"data","payloadType":"order-request","label":"追加到待处理队列","fields":{"requestId":"按到达顺序追加的订单编号"}},{"id":"start-batch-out","nodeId":"open-batch","direction":"out","kind":"data","payloadType":"order-batch","label":"按队列顺序处理","fields":{"batchId":"批次编号","requests":"先 A，后 B"}},{"id":"start-batch-in","nodeId":"worker","direction":"in","kind":"data","payloadType":"order-batch","label":"按队列顺序处理","fields":{"batchId":"批次编号","requests":"先 A，后 B"}}],"edges":[{"id":"enqueue","kind":"data","from":"enqueue-out","to":"enqueue-in","label":"请求入队"},{"id":"dequeue-batch","kind":"data","from":"dequeue-batch-out","to":"dequeue-batch-in","label":"按到达顺序取出一批","branchId":"dequeue-batch","condition":"队列已积累至少两笔订单"},{"id":"dispatch-item","kind":"data","from":"dispatch-item-out","to":"dispatch-item-in","label":"派发一笔订单"},{"id":"check-stock","kind":"data","from":"check-stock-out","to":"check-stock-in","label":"发起库存校验"},{"id":"calculate-amount","kind":"data","from":"calculate-amount-out","to":"calculate-amount-in","label":"发起金额核算"},{"id":"stock-result","kind":"data","from":"stock-result-out","to":"stock-result-in","label":"返回库存结果"},{"id":"amount-result","kind":"data","from":"amount-result-out","to":"amount-result-in","label":"返回核算金额"},{"id":"create-approved-order","kind":"data","from":"create-approved-order-out","to":"create-approved-order-in","label":"两项完成后建单","branchId":"create-approved-order","condition":"库存校验通过且金额已确认"},{"id":"deliver-receipt","kind":"data","from":"deliver-receipt-out","to":"deliver-receipt-in","label":"发送订单号"},{"id":"acknowledge-item","kind":"data","from":"acknowledge-item-out","to":"acknowledge-item-in","label":"逐笔确认完成"},{"id":"finish-batch","kind":"data","from":"finish-batch-out","to":"finish-batch-in","label":"提交批次结果"},{"id":"buffer-order","kind":"data","from":"buffer-order-out","to":"buffer-order-in","label":"追加到待处理队列"},{"id":"start-batch","kind":"data","from":"start-batch-out","to":"start-batch-in","label":"按队列顺序处理"}],"sources":[{"id":"order-prompt","kind":"prompt","locator":"用户提供的原始订单示例","excerpt":"用户提交订单 → 校验库存 → 创建订单 → 返回订单号"},{"id":"batch-prompt","kind":"prompt","locator":"用户补充的场景要求","excerpt":"有排队处理，批量处理，并行处理等逻辑。"}],"scenarios":[{"id":"fifo-batch-success","entryNodeId":"submit","label":"两笔订单从排队到回执","sample":{"批次":"BATCH-01","订单 A":"SKU-01 × 1，可用 8 件，¥39.00，订单号 DEMO-1001","订单 B":"SKU-02 × 2，可用 5 件，¥49.00，订单号 DEMO-1002"},"loop":false,"claims":[{"text":"示例包含订单提交、库存校验、建单和返回订单号。","status":"fact","sourceIds":["order-prompt"]},{"text":"示例展示排队、批量处理与并行处理。","status":"fact","sourceIds":["batch-prompt"]},{"text":"队列满两笔成批，按 FIFO 逐笔处理，单笔的库存及金额检查并行。","status":"inferred","sourceIds":["batch-prompt"],"note":"批量阈值、金额逻辑、处理顺序及订单数据为演示成功场景采用的设定。"}],"steps":[{"kind":"event","nodeId":"submit","label":"用户提交订单 A · SKU-01 × 1","ms":450},{"kind":"transfer","edgeId":"enqueue","payload":"订单 A → 队列","ms":650},{"kind":"transfer","edgeId":"buffer-order","payload":"订单 A 入队","ms":370},{"kind":"run","nodeId":"batch-window","label":"队列 [A] · 等待第二笔订单","ms":1500},{"kind":"event","nodeId":"submit","label":"用户提交订单 B · SKU-02 × 2","ms":450},{"kind":"transfer","edgeId":"enqueue","payload":"订单 B → 队列","ms":650},{"kind":"transfer","edgeId":"buffer-order","payload":"订单 B 入队","ms":370},{"kind":"run","nodeId":"batch-window","label":"队列 [A, B] · 达到批量阈值","ms":750},{"kind":"choose","edgeId":"dequeue-batch","label":"队列有两笔 · 按 A、B 的顺序取出","ms":480},{"kind":"transfer","edgeId":"dequeue-batch","payload":"BATCH-01 · [A, B]","ms":880},{"kind":"run","nodeId":"open-batch","label":"将队首两笔封装成 BATCH-01","ms":510},{"kind":"transfer","edgeId":"start-batch","payload":"BATCH-01 · 先 A，后 B","ms":440},{"kind":"run","nodeId":"worker","label":"开始处理 BATCH-01 · 每次处理一笔","ms":650},{"kind":"repeat","items":[{"label":"订单 A","steps":[{"kind":"transfer","edgeId":"dispatch-item","payload":"订单 A · SKU-01 × 1","ms":650},{"kind":"fork","id":"checks-a","branches":[{"id":"stock","steps":[{"kind":"transfer","edgeId":"check-stock","payload":"SKU-01 · 需求 1 件","ms":540},{"kind":"run","nodeId":"inventory","label":"可用 8 件，满足需求 1 件","ms":830},{"kind":"transfer","edgeId":"stock-result","payload":"库存校验通过","ms":570}]},{"id":"amount","steps":[{"kind":"transfer","edgeId":"calculate-amount","payload":"¥39.00 × 1","ms":540},{"kind":"run","nodeId":"pricing","label":"确认合计 ¥39.00","ms":1250},{"kind":"transfer","edgeId":"amount-result","payload":"金额 ¥39.00","ms":570}]}]},{"kind":"join","forkId":"checks-a","nodeId":"checks-ready","ms":550},{"kind":"choose","edgeId":"create-approved-order","label":"库存通过，金额已确认","ms":480},{"kind":"transfer","edgeId":"create-approved-order","payload":"订单 A · ¥39.00","ms":510},{"kind":"run","nodeId":"create","label":"创建订单 DEMO-1001","ms":620},{"kind":"transfer","edgeId":"deliver-receipt","payload":"DEMO-1001 · ¥39.00","ms":650},{"kind":"run","nodeId":"send-receipt","label":"用户收到订单号 DEMO-1001","ms":850},{"kind":"transfer","edgeId":"acknowledge-item","payload":"请求 A 已完成","ms":650}]},{"label":"订单 B","steps":[{"kind":"transfer","edgeId":"dispatch-item","payload":"订单 B · SKU-02 × 2","ms":650},{"kind":"fork","id":"checks-b","branches":[{"id":"stock","steps":[{"kind":"transfer","edgeId":"check-stock","payload":"SKU-02 · 需求 2 件","ms":540},{"kind":"run","nodeId":"inventory","label":"可用 5 件，满足需求 2 件","ms":830},{"kind":"transfer","edgeId":"stock-result","payload":"库存校验通过","ms":570}]},{"id":"amount","steps":[{"kind":"transfer","edgeId":"calculate-amount","payload":"¥24.50 × 2","ms":540},{"kind":"run","nodeId":"pricing","label":"确认合计 ¥49.00","ms":1250},{"kind":"transfer","edgeId":"amount-result","payload":"金额 ¥49.00","ms":570}]}]},{"kind":"join","forkId":"checks-b","nodeId":"checks-ready","ms":550},{"kind":"choose","edgeId":"create-approved-order","label":"库存通过，金额已确认","ms":480},{"kind":"transfer","edgeId":"create-approved-order","payload":"订单 B · ¥49.00","ms":510},{"kind":"run","nodeId":"create","label":"创建订单 DEMO-1002","ms":620},{"kind":"transfer","edgeId":"deliver-receipt","payload":"DEMO-1002 · ¥49.00","ms":650},{"kind":"run","nodeId":"send-receipt","label":"用户收到订单号 DEMO-1002","ms":850},{"kind":"transfer","edgeId":"acknowledge-item","payload":"请求 B 已完成","ms":650}]}]},{"kind":"transfer","edgeId":"finish-batch","payload":"2 笔均完成 · DEMO-1001、DEMO-1002","ms":710},{"kind":"finish","nodeId":"batch-done","label":"BATCH-01 完成 · 已返回两个订单号","ms":1700}]}],"layout":{"primaryScenario":"fifo-batch-success","positions":{"intake":[-1.02,0.24,-0.08],"batch":[-0.35,-0.18,0.22],"fulfillment":[0.42,0.24,-0.19],"receipt":[1.03,-0.15,0.17],"submit":[-0.93,-0.08,0.16],"queue":[-0.04,0.24,0.03],"batch-window":[0.87,-0.04,-0.18],"open-batch":[-0.9,0.18,0.14],"worker":[-0.06,-0.14,-0.16],"batch-done":[0.86,0.13,0.19],"dispatch-checks":[-1.04,0,0.16],"inventory":[-0.36,0.65,-0.08],"pricing":[-0.36,-0.65,0.14],"checks-ready":[0.37,0,-0.13],"create":[1.02,0.08,0.09],"send-receipt":[0,0,0]},"colors":{"intake":"#88b7fa","batch":"#ffc281","fulfillment":"#9e9eff","receipt":"#8ceeb9","inventory":"#88b7fa","pricing":"#f489be"},"constellations":{"intake":"queue","batch":"batch","fulfillment":"parallel","receipt":"galaxy"}}}</script>
+  <script>"use strict";
+
+const StarMap = (() => {
+  const portKinds = new Set(["data", "call", "trigger"]);
+  const colors = ["#ffc281", "#f489be", "#9e9eff", "#5cedcf", "#88b7fa", "#8ceeb9"];
+  const mix = (a, b, t) => a + (b - a) * t;
+  const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
+  const v = (x, y, z) => ({ x, y, z });
+  function hash(text) {
+    let h = 2166136261;
+    for (const char of String(text)) {
+      h ^= char.codePointAt(0);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function graph(data) {
+    const maps = Object.fromEntries(["nodes", "ports", "edges", "scenarios", "sources"].map(key =>
+      [key, new Map((data[key] || []).map(item => [item.id, item]))]));
+    const defaultScenario = maps.scenarios.get(data.layout?.primaryScenario) || maps.scenarios.values().next().value;
+    const children = new Map();
+    for (const node of maps.nodes.values()) {
+      if (!children.has(node.parentId)) children.set(node.parentId, []);
+      children.get(node.parentId).push(node.id);
+    }
+    const pathCache = new Map();
+    function path(id) {
+      if (!pathCache.has(id)) {
+        const result = [];
+        for (let cursor = maps.nodes.get(id); cursor; cursor = maps.nodes.get(cursor.parentId)) result.unshift(cursor.id);
+        pathCache.set(id, result);
+      }
+      return pathCache.get(id);
+    }
+    const endpoint = (edge, side) => portKinds.has(edge.kind) ? maps.ports.get(edge[side]).nodeId : edge[side];
+    const parent = id => maps.nodes.get(id).parentId || data.rootId;
+    const scopeOf = id => maps.nodes.get(id).kind === "cluster" ? id : parent(id);
+    function common(ids) {
+      const paths = ids.map(id => path(scopeOf(id)));
+      return paths[0].findLast((cluster, index) => paths.every(parts => parts[index] === cluster)) || data.rootId;
+    }
+
+    function represent(id, scope) {
+      const chain = path(id);
+      const index = chain.indexOf(scope);
+      if (index >= 0) return { id: chain[index + 1] || scope, local: true };
+      const focus = path(scope);
+      return { id: chain.find((item, depth) => item !== focus[depth]) || id, local: false };
+    }
+
+    const bundlesByScope = new Map();
+    function bundles(scope) {
+      if (bundlesByScope.has(scope)) return bundlesByScope.get(scope);
+      const result = new Map();
+      for (const edge of maps.edges.values()) {
+        const from = represent(endpoint(edge, "from"), scope), to = represent(endpoint(edge, "to"), scope);
+        if (from.id === to.id || (!from.local && !to.local)) continue;
+        const crossing = from.local !== to.local;
+        const atPort = (side, representative) => portKinds.has(edge.kind)
+          && (crossing || endpoint(edge, side) === representative.id) ? edge[side] : "";
+        const key = [from.id, to.id, edge.kind, edge.relation, edge.branchId || edge.condition,
+          atPort("from", from), atPort("to", to)].join("/");
+        if (!result.has(key)) result.set(key, { id: key, from, to, edges: [] });
+        result.get(key).edges.push(edge);
+      }
+      const grouped = new Map();
+      for (const bundle of result.values()) {
+        const key = [bundle.from.id, bundle.to.id].sort().join("/");
+        if (!grouped.has(key)) grouped.set(key, []);
+        grouped.get(key).push(bundle);
+      }
+      for (const list of grouped.values()) {
+        list.sort((a, b) => a.id.localeCompare(b.id));
+        list.forEach((bundle, index) => {
+          const direction = bundle.from.id < bundle.to.id ? 1 : -1;
+          bundle.lane = (index - (list.length - 1) / 2) * direction;
+        });
+      }
+      const all = [...result.values()].sort((a, b) => a.id.localeCompare(b.id));
+      bundlesByScope.set(scope, all);
+      return all;
+    }
+
+    const positions = new Map([[data.rootId, { point: v(0, 0, 0), size: 1, color: colors[0] }]]);
+    const entryOrder = new Map();
+    [...maps.scenarios.values()].forEach((scenario, index) => {
+      for (const id of path(scenario.entryNodeId)) {
+        if (!entryOrder.has(id)) entryOrder.set(id, index);
+      }
+    });
+    const compareNodes = (a, b) => (entryOrder.get(a) ?? maps.scenarios.size) - (entryOrder.get(b) ?? maps.scenarios.size)
+      || a.localeCompare(b);
+
+    function place(scope) {
+      const parent = positions.get(scope);
+      const members = [...(children.get(scope) || [])].sort(compareNodes);
+      if (!members.length) return;
+      const flows = bundles(scope).filter(link => link.from.local && link.to.local
+        && link.from.id !== scope && link.to.id !== scope);
+      const directed = flows.filter(link => link.edges.some(edge => portKinds.has(edge.kind)
+        || (edge.kind === "thought" && edge.relation !== "relates")));
+      const locations = arrange(members, directed.length ? directed : flows, compareNodes, data.layout?.seed ?? 0);
+      const size = parent.size * clamp(.61 / Math.sqrt(members.length), .14, .43);
+      [...locations.keys()].forEach((id, index) => {
+        const [x, y, z] = data.layout?.positions?.[id] || locations.get(id);
+        const point = v(parent.point.x + x * parent.size, parent.point.y + y * parent.size, parent.point.z + z * parent.size);
+        const inherited = scope === data.rootId ? colors[index % colors.length] : parent.color;
+        positions.set(id, { point, size, color: data.layout?.colors?.[id] || inherited });
+        place(id);
+      });
+    }
+    place(data.rootId);
+
+    const scenes = new Map();
+    function scene(scope) {
+      if (scenes.has(scope)) return scenes.get(scope);
+      const entries = new Map((children.get(scope) || []).map(id => [id, { id, local: true, linked: false }]));
+      const links = bundles(scope).map(bundle => ({ ...bundle, ports: {} }));
+      const ports = new Map();
+      for (const link of links) {
+        for (const side of ["from", "to"]) {
+          const owner = link[side];
+          entries.set(owner.id, { ...owner, linked: true });
+          const opposite = link[side === "from" ? "to" : "from"];
+          const portIds = [...new Set(link.edges.map(edge => portKinds.has(edge.kind) ? edge[side] : edge.id))].sort();
+          const groupKey = owner.id + "/" + side;
+          const id = portIds.join("|");
+          if (!ports.has(groupKey)) ports.set(groupKey, new Map());
+          const group = ports.get(groupKey);
+          if (!group.has(id)) group.set(id, { id, portIds, peers: [] });
+          const port = group.get(id);
+          port.peers.push(positions.get(opposite.id).point.y);
+          link.ports[side] = port;
+        }
+      }
+      for (const group of ports.values()) {
+        const ordered = [...group.values()];
+        const mean = port => port.peers.reduce((sum, y) => sum + y, 0) / port.peers.length;
+        ordered.sort((a, b) => mean(b) - mean(a) || a.id.localeCompare(b.id));
+        ordered.forEach((port, index) => {
+          port.index = index;
+          port.count = ordered.length;
+        });
+      }
+      const value = { entries, links };
+      scenes.set(scope, value);
+      return value;
+    }
+
+    const overview = new Set();
+    const prescribed = data.layout?.overviewEdges;
+    const overviewLinks = scene(data.rootId).links;
+    if (data.mode === "code") {
+      if (prescribed) {
+        const ids = new Set(prescribed);
+        for (const link of overviewLinks) {
+          if (link.edges.some(edge => ids.has(edge.id))) overview.add(link.id);
+        }
+      } else {
+        const transferIds = new Set();
+        function collectTransfers(steps) {
+          for (const step of steps) {
+            if (step.kind === "transfer") transferIds.add(step.edgeId);
+            for (const part of step.branches || step.items || []) collectTransfers(part.steps);
+          }
+        }
+        if (defaultScenario) collectTransfers(defaultScenario.steps);
+
+        // Keep the sample route and enough real cross-cluster handoffs to connect the overview.
+        const sets = new Map();
+        const head = id => sets.has(id) ? head(sets.get(id)) : id;
+        const connected = new Set();
+        function include(link) {
+          overview.add(link.id);
+          connected.add(link.from.id + "/" + link.to.id);
+          const from = head(link.from.id), to = head(link.to.id);
+          if (from !== to) sets.set(from, to);
+        }
+        for (const link of overviewLinks) {
+          if (link.edges.some(edge => transferIds.has(edge.id)) && !connected.has(link.from.id + "/" + link.to.id)) include(link);
+        }
+        const weight = ({ kind, condition, branchId }) => (kind === "data" ? 3 : kind === "call" ? 2 : kind === "trigger" ? 1 : 0)
+          - (condition || branchId ? .6 : 0);
+        const candidates = overviewLinks.filter(link => link.edges.some(edge => portKinds.has(edge.kind)))
+          .sort((a, b) => Math.max(...b.edges.map(weight)) - Math.max(...a.edges.map(weight)));
+        for (const link of candidates) {
+          if (head(link.from.id) !== head(link.to.id)) include(link);
+        }
+        if (!overview.size) for (const link of overviewLinks) overview.add(link.id);
+      }
+    }
+
+    function displayLinks(scope, focused = new Set(), all = false) {
+      const links = scene(scope).links;
+      if (all || scope !== data.rootId || data.mode === "thought") return links;
+      return links.filter(link => overview.has(link.id) || link.edges.some(edge => focused.has(edge.id)));
+    }
+
+    return { ...maps, data, children, path, parent, scopeOf, common, endpoint, positions, represent, bundles,
+      scene, displayLinks, defaultScenario };
+  }
+
+  // Rank each connected component along its relations and keep separate lanes for independent paths.
+  function arrange(members, links, compare, seed) {
+    const incoming = new Map(members.map(id => [id, new Set()]));
+    const outgoing = new Map(members.map(id => [id, new Set()]));
+    for (const { from, to } of links) {
+      outgoing.get(from.id).add(to.id);
+      incoming.get(to.id).add(from.id);
+    }
+    const unassigned = new Set(members);
+    const rows = new Map();
+    const locations = new Map();
+    let widest = 0, laneCount = 0;
+
+    for (const start of members) {
+      if (!unassigned.delete(start)) continue;
+      const component = [start];
+      for (const id of component) {
+        for (const neighbor of [...incoming.get(id), ...outgoing.get(id)]) {
+          if (unassigned.delete(neighbor)) component.push(neighbor);
+        }
+      }
+      component.sort(compare);
+      const pending = new Set(component);
+      const waiting = new Map(component.map(id => [id, incoming.get(id).size]));
+      const ranks = new Map(component.map(id => [id, 0]));
+      const ready = component.filter(id => waiting.get(id) === 0);
+      const columns = new Map();
+      // Picking a stable starting node for cycles leaves the feedback edges visible.
+      while (pending.size) {
+        const id = ready.shift() ?? pending.values().next().value;
+        pending.delete(id);
+        const rank = ranks.get(id);
+        if (!columns.has(rank)) columns.set(rank, []);
+        columns.get(rank).push(id);
+        for (const next of [...outgoing.get(id)].sort(compare)) {
+          if (!pending.has(next)) continue;
+          ranks.set(next, Math.max(ranks.get(next), rank + 1));
+          waiting.set(next, waiting.get(next) - 1);
+          if (waiting.get(next) === 0) ready.push(next);
+        }
+      }
+
+      const band = Math.max(...[...columns.values()].map(column => column.length));
+      const laneOf = new Map();
+      const predecessorLane = id => {
+        const prior = [...incoming.get(id)].filter(other => laneOf.has(other));
+        return prior.length ? prior.reduce((sum, other) => sum + laneOf.get(other), 0) / prior.length : (band - 1) / 2;
+      };
+      for (const [rank, column] of [...columns].sort((a, b) => a[0] - b[0])) {
+        column.sort((a, b) => predecessorLane(a) - predecessorLane(b) || compare(a, b));
+        column.forEach((id, index) => {
+          const lane = column.length > 1 ? index * (band - 1) / (column.length - 1) : predecessorLane(id);
+          laneOf.set(id, lane);
+          rows.set(id, { rank, lane: lane + laneCount });
+        });
+        widest = Math.max(widest, rank);
+      }
+      laneCount += band;
+    }
+
+    for (const id of members) {
+      const { rank, lane } = rows.get(id);
+      const noise = hash(seed + "/" + id) / 4294967296 - .5;
+      const x = widest ? mix(-.78, .78, rank / widest) : 0;
+      const y = laneCount > 1 ? mix(.64, -.64, lane / (laneCount - 1)) : 0;
+      locations.set(id, [x, y + Math.sin(rank * 1.65) * .055, noise * .21]);
+    }
+    return locations;
+  }
+
+  function plan(model, scenario, { overview = false } = {}) {
+    const actions = [];
+    let scope = model.data.rootId;
+    let arrival = null;
+    function moveCamera(target, departure, arriving) {
+      if (scope === target) return;
+      const from = model.path(scope), to = model.path(target);
+      const bound = from.findLastIndex((id, index) => to[index] === id);
+      for (let i = from.length - 2; i >= bound; i--) {
+        actions.push({ kind: "camera", scope: from[i], carry: departure || arriving,
+          label: "收起 · " + model.nodes.get(from[i + 1]).label, ms: 600 });
+      }
+      for (const next of to.slice(bound + 1)) {
+        actions.push({ kind: "camera", scope: next, carry: arriving || departure,
+          label: "展开 · " + model.nodes.get(next).label, ms: 760 });
+      }
+      scope = target;
+    }
+
+    function sequence(steps, result, guided, context = "") {
+      const append = (part, target, claims) => {
+        const label = context && part.kind !== "parallel" ? context + " · " + part.label : part.label;
+        if (guided) {
+          const dataTransfer = part.kind === "transfer" && part.edge.kind === "data";
+          const departure = dataTransfer ? { node: part.node, edge: part.edge, side: "from", label } : null;
+          const arriving = part.kind !== "event" && arrival && (arrival.node === part.node ||
+            (!part.node && model.path(arrival.node).includes(target))) ? arrival : null;
+          moveCamera(target, departure, arriving);
+          if (part.kind === "transfer") {
+            arrival = dataTransfer ? { node: model.endpoint(part.edge, "to"), edge: part.edge, side: "to", label } : null;
+          } else if (part.kind === "event" || (part.node && part.node !== arrival?.node)) {
+            arrival = null;
+          }
+        }
+        result.push({ ...part, label, claims, scope: guided ? scope : target });
+      };
+      for (let index = 0; index < steps.length; index++) {
+        const step = steps[index];
+        const ms = step.ms;
+        if (step.kind === "repeat") {
+          step.items.forEach((item, itemIndex) => sequence(item.steps, result, guided,
+            ["批次 " + (itemIndex + 1) + "/" + step.items.length + " " + item.label, context].filter(Boolean).join(" · ")));
+          continue;
+        }
+        if (step.kind === "fork") {
+          const join = steps[++index];
+          const branches = step.branches.map(branch => {
+            const path = [];
+            sequence(branch.steps, path, false, context);
+            return { id: branch.id, actions: time(path) };
+          });
+          const tracks = branches.flatMap(branch => branch.actions.steps);
+          const related = tracks.flatMap(part => part.edge
+            ? [model.endpoint(part.edge, "from"), model.endpoint(part.edge, "to")]
+            : [part.node || part.scope]);
+          const cluster = model.common([join.nodeId, ...related]);
+          append({ kind: "parallel", label: "并行处理 · 等待 " + branches.length + " 路汇合",
+            branches, ms: Math.max(...branches.map(branch => branch.actions.total)) }, cluster, step.claims);
+          append({ kind: "join", node: join.nodeId, label: "已汇合 · " + model.nodes.get(join.nodeId).label,
+            ms: join.ms ?? 720 }, model.scopeOf(join.nodeId), join.claims);
+          continue;
+        }
+        if (step.kind === "transfer" || step.kind === "choose") {
+          const edge = model.edges.get(step.edgeId);
+          const source = model.endpoint(edge, "from"), target = model.endpoint(edge, "to");
+          const transfer = step.kind === "transfer";
+          append({ kind: step.kind, edge, node: source, label: step.payload || step.label || edge.label,
+            ms: ms ?? (transfer ? 1020 : 700) }, transfer ? model.common([source, target]) : model.scopeOf(source), step.claims);
+          continue;
+        }
+        const kindLabel = { event: "触发", finish: "完成", run: "处理" }[step.kind];
+        append({ kind: step.kind, node: step.nodeId, label: step.label || kindLabel + " · " + model.nodes.get(step.nodeId).label,
+          ms: ms ?? (step.kind === "finish" ? 1650 : 850) }, model.scopeOf(step.nodeId), step.claims);
+      }
+    }
+
+    sequence(scenario.steps, actions, !overview);
+    return time(actions);
+  }
+
+  // Project the same trace onto the visible layer. Folded work gets one short
+  // illumination, bounded independently of the detailed processing duration.
+  function overviewPlan(model, samples, scope = model.data.rootId) {
+    const projection = id => model.represent(id, scope);
+    const folded = ({ id, local }) => local && id !== scope && (model.children.get(id) || []).length > 0;
+    const atScope = id => projection(id).local;
+    const layered = scope === model.data.rootId ||
+      (model.children.get(scope) || []).some(id => model.nodes.get(id).kind === "cluster");
+
+    function stepNodes(step) {
+      if (step.kind === "parallel") {
+        return step.branches.flatMap(branch => branch.actions.steps.flatMap(stepNodes));
+      }
+      if (step.kind === "transfer") return [step.node, model.endpoint(step.edge, "to")];
+      return step.node ? [step.node] : [];
+    }
+
+    function summarize(steps) {
+      const result = [];
+      let pending = null;
+      function flush() {
+        if (!pending) return null;
+        const { id, children, claims, label } = pending;
+        const actualChildren = [...children];
+        const glow = { id, children: actualChildren.length ? actualChildren : model.children.get(id) };
+        result.push({ kind: "illuminate", scope, node: id, glow, label: label || model.nodes.get(id).label + " · 本轮处理",
+          claims: [...claims], ms: clamp(520 + glow.children.length * 64, 580, 1060) });
+        pending = null;
+        return glow;
+      }
+      function record(owner, nodes, claims, label) {
+        if (pending?.id !== owner.id) {
+          flush();
+          pending = { id: owner.id, children: new Set(), claims: new Set(), label };
+        }
+        if (label && !pending.label) pending.label = label;
+        for (const id of nodes) {
+          const child = model.path(id)[model.path(owner.id).length];
+          if (child) pending.children.add(child);
+        }
+        for (const claim of claims || []) pending.claims.add(claim);
+      }
+
+      for (const step of steps) {
+        const nodes = stepNodes(step);
+        if (!nodes.some(atScope)) continue;
+        const owner = projection(nodes[0]);
+        const contained = folded(owner) && nodes.every(id => projection(id).id === owner.id);
+        if (layered && contained && step.kind !== "finish") {
+          record(owner, nodes, step.claims, step.kind === "event" ? step.label : undefined);
+          continue;
+        }
+        if (step.kind === "parallel") {
+          flush();
+          const branches = step.branches.map(branch => ({ id: branch.id, actions: time(summarize(branch.actions.steps)) }));
+          result.push({ ...step, branches, ms: Math.max(...branches.map(branch => branch.actions.total)) });
+        } else if (step.kind === "transfer" && layered) {
+          const departure = flush();
+          const targetNode = nodes[1];
+          const receiver = projection(targetNode);
+          if (owner.id !== receiver.id) {
+            result.push({ ...step, departure: departure?.id === owner.id ? departure : undefined,
+              ms: clamp(step.ms * .82, 690, 1030) });
+            if (folded(receiver)) record(receiver, [targetNode], []);
+          }
+        } else if (layered && step.kind === "choose") {
+          // The selected edge remains present in the transfer itself.
+          continue;
+        } else {
+          flush();
+          result.push(layered ? { ...step, ms: Math.min(step.ms, step.kind === "finish" ? 980 : 480) } : step);
+        }
+      }
+      flush();
+      return result;
+    }
+
+    const scenarios = Array.isArray(samples) ? samples : [samples];
+    return time(scenarios.flatMap(scenario => summarize(plan(model, scenario, { overview: true }).steps)));
+  }
+
+  function inletPlan(model, { steps }, scope, portId) {
+    const local = id => model.represent(id, scope).local;
+    const start = steps.findIndex(step => step.kind === "transfer" && step.edge.to === portId && !local(step.node));
+    if (start < 0) return null;
+    let end = start + 1;
+    while (end < steps.length) {
+      const step = steps[end];
+      // Stop at the next visit, even when this visit had no outgoing transfer.
+      if (step.kind === "transfer" && !local(step.node)) break;
+      end++;
+      if (step.kind === "finish" || (step.kind === "transfer" && !local(model.endpoint(step.edge, "to")))) break;
+    }
+    return time(steps.slice(start, end));
+  }
+
+  function time(actions) {
+    let total = 0;
+    const steps = actions.map(action => {
+      const start = total;
+      total += action.ms;
+      return { ...action, start, end: total };
+    });
+    return { steps, total };
+  }
+
+  function at(timeline, elapsed) {
+    let lo = 0, hi = timeline.steps.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (elapsed >= timeline.steps[mid].end) lo = mid + 1;
+      else hi = mid;
+    }
+    return timeline.steps[lo];
+  }
+
+  return { graph, plan, overviewPlan, inletPlan, at, hash, mix, clamp, v };
+})();
+</script>
+  <script>"use strict";
+
+const StarSky = (() => {
+  const { clamp, mix, v, hash } = StarMap;
+  const TAU = 2 * Math.PI;
+  const colorOfKind = {
+    data: "#eda5ca", call: "#aebcf2", trigger: "#f7c787", dependency: "#bdafd8",
+    cause: "#efc195", prerequisite: "#acb9f0", supports: "#acdec8",
+    opposes: "#efa0ba", relates: "#bac4de"
+  };
+  const channels = new Map(), mistTextures = new Map(), glowTextures = new Map();
+  const backdropTint = "#8693d4";
+  const mistPalettes = {
+    "#ffc281": [[192, 114, 114], [255, 226, 170], 51],
+    "#f489be": [[137, 56, 142], [255, 171, 184], 64],
+    "#9e9eff": [[96, 83, 206], [231, 182, 255], 38],
+    "#5cedcf": [[45, 105, 180], [156, 247, 209], 19],
+    "#88b7fa": [[45, 105, 180], [179, 217, 255], 66],
+    "#8ceeb9": [[38, 118, 122], [171, 255, 208], 64],
+    [backdropTint]: [[44, 62, 112], [134, 147, 212], 73]
+  };
+  function rgb(hex) {
+    if (!channels.has(hex)) channels.set(hex, [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
+    return channels.get(hex);
+  }
+  const rgba = (hex, alpha) => "rgba(" + rgb(hex).join(",") + "," + alpha + ")";
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  function segmentDistance(point, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const t = clamp(((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    return Math.hypot(point.x - a.x - dx * t, point.y - a.y - dy * t);
+  }
+
+  const pointOn = (curve, t) => {
+    const u = 1 - t;
+    const a = u ** 3, b = t ** 3, c = 3 * u * u * t, d = 3 * u * t * t;
+    return v(a * curve.a.x + c * curve.c1.x + d * curve.c2.x + b * curve.b.x,
+      a * curve.a.y + c * curve.c1.y + d * curve.c2.y + b * curve.b.y, 0);
+  };
+
+  function rng(seed) {
+    let state = seed || 1;
+    return () => {
+      state ^= state << 13;
+      state ^= state >>> 17;
+      state ^= state << 5;
+      return (state >>> 0) / 4294967296;
+    };
+  }
+
+  const smoothing = t => t * t * (3 - 2 * t);
+  function cloudNoise(x, y, seed) {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const tx = x - ix, ty = y - iy;
+    const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+    const sample = (u, v) => {
+      const n = Math.imul(u + seed, 374761393) + Math.imul(v, 668265263);
+      return ((Math.imul(n ^ (n >>> 13), 1274126177) >>> 10) & 65535) / 65535;
+    };
+    return mix(mix(sample(ix, iy), sample(ix + 1, iy), sx), mix(sample(ix, iy + 1), sample(ix + 1, iy + 1), sx), sy);
+  }
+
+  function cloudSprite(shadow, light, seed) {
+    const image = document.createElement("canvas");
+    const size = image.width = image.height = 168;
+    const c = image.getContext("2d");
+    const pixels = c.createImageData(size, size);
+    for (let row = 0; row < size; row++) {
+      for (let col = 0; col < size; col++) {
+        const x = col / (size - 1) * 2 - 1, y = row / (size - 1) * 2 - 1;
+        const curl = y + Math.sin(x * 4 + seed) * .14;
+        const envelope = Math.max(0, 1 - x * x * 1.07 - curl * curl * 1.48 - y * y * .35);
+        if (!envelope) continue;
+        const billows = cloudNoise(x * 3.2, y * 4.6, seed);
+        const detail = .50 * cloudNoise(x * 7.6 + billows, y * 9, seed + 1)
+          + .32 * cloudNoise(x * 16, y * 18, seed + 2) + .18 * cloudNoise(x * 34, y * 37, seed + 3);
+        const density = Math.max(0, billows * .69 + detail * .65 - .23) ** 1.34;
+        const tint = clamp((billows - .24) * 1.08 + detail * .28, 0, 1);
+        const at = (row * size + col) * 4;
+        for (let i = 0; i < 3; i++) pixels.data[at + i] = mix(shadow[i], light[i], tint);
+        pixels.data[at + 3] = Math.min(255, 202 * envelope ** 1.85 * density);
+      }
+    }
+    c.putImageData(pixels, 0, 0);
+    return image;
+  }
+  function mistTexture(color) {
+    if (mistTextures.has(color)) return mistTextures.get(color);
+    const tone = rgb(color);
+    const [shadow, light, seed] = mistPalettes[color] ||
+      [tone.map(channel => channel * .55), tone.map(channel => mix(channel, 255, .24)), hash(color) % 1024];
+    const tile = cloudSprite(shadow, light, seed);
+    mistTextures.set(color, tile);
+    return tile;
+  }
+
+  function glowTexture(color) {
+    if (glowTextures.has(color)) return glowTextures.get(color);
+    const tile = document.createElement("canvas");
+    const radius = 56;
+    tile.width = tile.height = radius * 2;
+    const ctx = tile.getContext("2d");
+    const glow = ctx.createRadialGradient(radius, radius, 0, radius, radius, radius);
+    glow.addColorStop(0, rgba(color, .39));
+    glow.addColorStop(.20, rgba(color, .24));
+    glow.addColorStop(.48, rgba(color, .079));
+    glow.addColorStop(.75, rgba(color, .015));
+    glow.addColorStop(1, rgba(color, 0));
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, tile.width, tile.height);
+    glowTextures.set(color, tile);
+    return tile;
+  }
+
+  function cloudPoints(next, count, mist = false) {
+    return Array.from({ length: count }, (_, index) => {
+      const turn = next() * TAU, depth = next() * 2 - 1;
+      const ring = Math.sqrt(1 - depth * depth);
+      const span = (.18 + next() * .82) ** (mist ? 1.5 : .68);
+      const x = Math.cos(turn) * ring * span;
+      return { x: x + (index % 3 - 1) * .11, y: Math.sin(turn) * ring * span - x * .19, z: depth * span,
+        size: mist ? mix(.43, 1.12, next()) : .32 + next() ** 1.7 * 1.55,
+        opacity: mix(.16, .94, next()), phase: next() * TAU };
+    });
+  }
+
+  const queueStars = [
+    [-1.12, -.10, .26], [-.58, .16, .12], [0, .26, -.05], [.56, .17, -.20], [1.12, -.08, -.28]
+  ];
+  const forkStars = [
+    [-1.10, 0, .13], [-.48, .52, -.18], [.34, .48, -.24], [1.08, .04, .05],
+    [.34, -.48, .15], [-.48, -.52, .26]
+  ];
+
+  function constellationCloud(id, name) {
+    const next = rng(hash(id + "/constellation"));
+    let anchors, paths, density;
+    if (name === "queue" || name === "parallel") {
+      anchors = name === "queue" ? queueStars : forkStars;
+      paths = (name === "queue" ? [[0, 1, 2, 3, 4]] : [[0, 1, 2, 3], [0, 5, 4, 3]])
+        .map(line => line.map(index => anchors[index]));
+      density = name === "queue" ? 210 : 246;
+    } else {
+      const batch = name === "batch";
+      anchors = batch ? [[-.48, .15, -.19], [.47, -.14, .20]] : [[0, 0, 0]];
+      paths = anchors.flatMap(([x, y, z], core) => [0, Math.PI].map(phase =>
+        Array.from({ length: 22 }, (_, index) => {
+          const t = index / 21;
+          const angle = phase + t * 4.3 - core * .70;
+          const radius = .06 + t * (batch ? .69 : 1.02);
+          const sweep = Math.sin(angle) * radius;
+          return [x + Math.cos(angle) * radius, y + sweep * .59, z + sweep * .53];
+        })));
+      density = batch ? 238 : 166;
+    }
+
+    const stars = Array.from({ length: density }, (_, index) => {
+      const path = paths[index % paths.length];
+      const at = next() * (path.length - 1);
+      const left = path[Math.floor(at)];
+      const right = path[Math.ceil(at)];
+      const fringe = index % 7 === 0;
+      const drift = scale => (next() - next()) * scale;
+      const spread = fringe ? .46 : name === "queue" ? .13 : .16;
+      return {
+        x: mix(left[0], right[0], at % 1) + drift(spread),
+        y: mix(left[1], right[1], at % 1) + drift(spread),
+        z: mix(left[2], right[2], at % 1) + drift(fringe ? .52 : .24),
+        size: fringe ? .40 + next() * .54 : .43 + next() ** 1.8 * 1.12,
+        opacity: fringe ? .20 + next() * .26 : .30 + next() * .61,
+        phase: next() * TAU
+      };
+    });
+    return { name, anchors, paths, stars };
+  }
+
+  function nodeCloud(node, form) {
+    const next = rng(hash(node.id + "/dust"));
+    const cloud = { tilt: mix(-.73, .68, next()), wisps: cloudPoints(next, 16, true) };
+    if (node.kind === "cluster") cloud.constellation = constellationCloud(node.id, form ?? "galaxy");
+    else cloud.stars = cloudPoints(next, 40);
+    return cloud;
+  }
+
+  const nextGrain = rng(296218);
+  const streamGrains = Array.from({ length: 83 }, () => ({
+    gap: nextGrain(), depth: nextGrain(), spread: nextGrain() + nextGrain() - 1,
+    size: nextGrain() ** 2, phase: nextGrain() * TAU
+  }));
+
+  function create(canvas, model, reducedMotion, measureInsets) {
+    const ctx = canvas.getContext("2d");
+    const root = model.data.rootId;
+    const clouds = new Map();
+    const constellations = new Map(Object.entries(model.data.layout?.constellations ?? {}));
+    const dust = rng(79017);
+    const skyTints = ["#a0b5dc", "#cad8f7", "#e7c8ac", "#8798c5"];
+    const field = Array.from({ length: 530 }, () => ({
+      point: v((dust() - .5) * 11, (dust() - .5) * 7.4, 1.35 + dust() * 3.0),
+      opacity: .13 + dust() ** 1.44 * .59, size: .29 + dust() ** 2.8 * 1.40,
+      tint: skyTints[Math.floor(dust() * skyTints.length)], phase: dust() * TAU
+    }));
+    let width = 0, height = 0, pixelRatio = 0, scope = root, vignette, frame;
+    let pitch = -.12, yaw = -.16, zoom = 1;
+    let camera = null, transition = null, frozenAt = null;
+    let views = new Map(), paths = new Map();
+    let lastTime = null, viewportKey = "", observing = false;
+    let lastPaths = new Map(), fadingPaths = new Map();
+    const folds = new Map(), visibility = new Map(), streamLight = new Map();
+    let world = new Map();
+
+    // Descendants share their parent's animated transform in the same world.
+    function transformWorld(target, amount = 1, live = false) {
+      const expanding = new Set(model.path(target));
+      const result = new Map();
+      for (const [id, loc] of model.positions) {
+        if (id === root) {
+          result.set(id, { ...loc, scale: 1, open: 1 });
+          continue;
+        }
+        const parentId = model.parent(id);
+        const parent = result.get(parentId);
+        const base = model.positions.get(parentId).point;
+        const goal = expanding.has(id) ? 1 : 0;
+        let open = goal;
+        if (live) {
+          open = mix(folds.get(id) ?? 0, goal, amount);
+          folds.set(id, open);
+        }
+        result.set(id, { ...loc, open, size: loc.size * parent.scale,
+          scale: parent.scale * mix(.49, .88, open),
+          point: v(parent.point.x + (loc.point.x - base.x) * parent.scale,
+            parent.point.y + (loc.point.y - base.y) * parent.scale,
+            parent.point.z + (loc.point.z - base.z) * parent.scale) });
+      }
+      return result;
+    }
+
+    function measureFrame(insets) {
+      const portrait = width < 640 && height > width;
+      const compact = width <= 900;
+      const top = Math.min(height * .53, Math.max(87, insets.top));
+      const bottom = Math.max(top + 27, compact && insets.panel ? insets.panel.y - 11 : height - 53);
+      const left = compact ? 13 : insets.panel && insets.panel.x < width / 2 ? insets.panel.x + insets.panel.w + 12 : 34;
+      const right = compact ? width - 13 : insets.panel && insets.panel.x > width / 2 ? insets.panel.x - 12 : width - 34;
+      return { portrait, compact, left, right, top, bottom, panel: insets.panel,
+        x: (left + right) / 2, y: (top + bottom) / 2,
+        focal: Math.min(width * .98, height * 1.08) };
+    }
+
+    function orient() {
+      const sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
+      return (x, y, z) => {
+        const horizontal = x * cy - z * sy;
+        const depth = x * sy + z * cy;
+        const vertical = y * cp - depth * sp;
+        return v(frame.portrait ? -vertical : horizontal, frame.portrait ? horizontal : -vertical, y * sp + depth * cp);
+      };
+    }
+
+    function cameraFor(id) {
+      const projectedWorld = transformWorld(id);
+      const loc = projectedWorld.get(id);
+      const children = (model.children.get(id) || []).map(child => projectedWorld.get(child).point);
+      if (!children.length) return { ...loc.point, dist: Math.max(.10, loc.size * 1.9) };
+      const turn = orient();
+      const points = children.map(point => turn(point.x - loc.point.x, point.y - loc.point.y, point.z - loc.point.z));
+      const midpoint = values => (Math.min(...values) + Math.max(...values)) / 2;
+      const center = v(...["x", "y", "z"].map(key => midpoint(children.map(point => point[key]))));
+      const offset = turn(center.x - loc.point.x, center.y - loc.point.y, center.z - loc.point.z);
+      const innerWidth = Math.max(26, (frame.right - frame.left) * .5 - (frame.compact ? 42 : 68));
+      const innerHeight = Math.max(23, (frame.bottom - frame.top) * .5 - (frame.portrait ? 69 : frame.compact ? 46 : 63));
+      const distance = points.reduce((fit, point) => {
+        const relativeDepth = point.z - offset.z;
+        return Math.max(fit, frame.focal * Math.abs(point.x - offset.x) / innerWidth - relativeDepth,
+          frame.focal * Math.abs(point.y - offset.y) / innerHeight - relativeDepth);
+      }, Math.max(.12, loc.size * (id === root ? 1.65 : 1.45)));
+      return { ...center, dist: distance };
+    }
+
+    function tickCamera(now) {
+      if (!transition) return;
+      const t = clamp(((frozenAt ?? now) - transition.start) / transition.ms, 0, 1);
+      const ease = smoothing(t);
+      const { from, to } = transition;
+      camera = {
+        x: mix(from.x, to.x, ease), y: mix(from.y, to.y, ease), z: mix(from.z, to.z, ease),
+        dist: Math.exp(mix(Math.log(from.dist), Math.log(to.dist), ease))
+      };
+      if (t === 1) transition = null;
+    }
+
+    function focus(id, now, ms = 740) {
+      resize(now);
+      const changed = id !== scope;
+      tickCamera(now);
+      frozenAt = null;
+      scope = id;
+      zoom = 1;
+      const to = cameraFor(id);
+      if (changed && !reducedMotion.matches) fadingPaths = lastPaths;
+      transition = ms && !reducedMotion.matches ? { from: camera, to, start: now, ms } : null;
+      if (!transition) {
+        camera = to;
+        fadingPaths = new Map();
+      }
+    }
+
+    function resize(now) {
+      const bounds = canvas.getBoundingClientRect();
+      const ratio = Math.min(window.devicePixelRatio || 1, 1.8);
+      const insets = measureInsets(bounds);
+      const sizeChanged = bounds.width !== width || bounds.height !== height || ratio !== pixelRatio;
+      const { top, panel } = insets;
+      const key = [bounds.width, bounds.height, ratio, top, panel?.x, panel?.y, panel?.w, panel?.h]
+        .map(value => value === undefined ? "" : Math.round(value)).join("/");
+      if (key === viewportKey) return;
+      viewportKey = key;
+      width = bounds.width;
+      height = bounds.height;
+      pixelRatio = ratio;
+      if (!width || !height) return;
+      frame = measureFrame(insets);
+      const fitted = cameraFor(scope);
+      if (!camera || reducedMotion.matches) camera = fitted;
+      else if (transition && frozenAt === null) {
+        tickCamera(now);
+        const remaining = transition ? Math.max(180, transition.start + transition.ms - now) : 350;
+        transition = { from: camera, to: fitted, start: now, ms: remaining };
+      } else if (!transition) {
+        transition = { from: camera, to: fitted, start: now, ms: 350 };
+      } else {
+        transition.to = fitted;
+      }
+      if (!sizeChanged) return;
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      vignette = ctx.createRadialGradient(width * .47, height * .61, 8, width * .49, height * .5, Math.max(width * .75, height * .86));
+      vignette.addColorStop(0, "#0d142c");
+      vignette.addColorStop(.52, "#080d1d");
+      vignette.addColorStop(1, "#03050d");
+    }
+
+    function projection(traces = [], offset = v(0, 0, 0)) {
+      const turn = orient();
+      const baseDistance = camera.dist / zoom;
+      let cx = camera.x, cy = camera.y, cz = camera.z;
+      const tracked = traces.length === 1 && traces[0].progress !== null ? traces[0] : null;
+      if (tracked && !reducedMotion.matches) {
+        const a = world.get(model.represent(model.endpoint(tracked.edge, "from"), scope).id);
+        const b = world.get(model.represent(model.endpoint(tracked.edge, "to"), scope).id);
+        if (a && b && a !== b) {
+          const p = tracked.progress;
+          const weight = .56 * Math.sin(Math.PI * p);
+          cx += (mix(a.point.x, b.point.x, p) - cx) * weight;
+          cy += (mix(a.point.y, b.point.y, p) - cy) * weight;
+          cz += (mix(a.point.z, b.point.z, p) - cz) * weight;
+        }
+      }
+      return point => {
+        const axis = turn(point.x - cx, point.y - cy, point.z - cz);
+        const scale = frame.focal / Math.max(baseDistance + axis.z, camera.dist * .25);
+        return { x: frame.x + offset.x + axis.x * scale, y: frame.y + offset.y + axis.y * scale,
+          depth: axis.z, scale, visible: baseDistance + axis.z > camera.dist * .12 };
+      };
+    }
+
+    function sceneEmphasis(scene, selected, traces, activeNodes, guided, calm) {
+      const nodes = new Set(activeNodes.map(({ id }) => model.represent(id, scope).id));
+      const edges = new Set(traces.map(trace => trace.edge.id));
+      if (!guided && selected !== scope && scene.entries.has(selected)) nodes.add(selected);
+      if (!calm) {
+        for (const link of scene.links) {
+          if (link.edges.some(edge => edges.has(edge.id))) {
+            nodes.add(link.from.id);
+            nodes.add(link.to.id);
+          }
+        }
+      }
+      const neighbors = new Set();
+      if (!guided || !edges.size) {
+        for (const link of scene.links) {
+          if (nodes.has(link.from.id)) neighbors.add(link.to.id);
+          if (nodes.has(link.to.id)) neighbors.add(link.from.id);
+        }
+      }
+      return { nodes, neighbors, edges, guided };
+    }
+
+    function roleOf(entry, emphasis) {
+      if (emphasis.nodes.has(entry.id)) return "focus";
+      if (!entry.local || entry.id === scope) return "context";
+      if (!emphasis.guided) return "primary";
+      if (emphasis.neighbors.has(entry.id) || !emphasis.nodes.size) return "context";
+      return "background";
+    }
+
+    function nodeAppearance(node, span, role, zoomFactor) {
+      const space = Math.min(width, height);
+      const hierarchy = node.kind === "cluster" ? 1 : .43;
+      const radius = Math.round(clamp(span * hierarchy, 8, Math.max(12, space * .110 * hierarchy)));
+      const [opacity, captionOpacity] = { focus: [1, 1], primary: [1, .95], context: [.46, .68],
+        background: [.20, 0], preview: [.56, .68], latent: [.27, 0], departing: [0, 0] }[role];
+      return { radius, core: node.kind === "cluster" ? 2.2 : 3.35,
+        dustCount: clamp(Math.round(radius * 1.78), 13, 40),
+        mistCount: node.kind === "cluster" ? 11 : 6, opacity, captionOpacity,
+        captionScale: clamp(zoomFactor, .79, 1.10), captionOffset: node.kind === "cluster" ? radius * .62 + 4 : 12 };
+    }
+
+    function projectNodes(scene, project, emphasis, amount, overlapLayers) {
+      const result = new Map();
+      const localIds = new Set((model.children.get(scope) || []));
+      const entries = new Map(scene.entries);
+      const addContext = (id, layer) => {
+        if (id !== root && !entries.has(id)) entries.set(id, { id, local: false, linked: false, layer });
+      };
+      const chain = model.path(scope);
+      for (const ancestor of chain.slice(1)) {
+        for (const peer of model.children.get(model.parent(ancestor)) || []) {
+          if (peer !== ancestor && !localIds.has(peer)) addContext(peer, "background");
+        }
+      }
+      for (const id of localIds) {
+        for (const child of model.children.get(id) || []) addContext(child, overlapLayers ? "preview" : "latent");
+      }
+      if (scope !== root) addContext(scope, "background");
+      for (const [id, state] of visibility) {
+        if (state.opacity > .022 && !entries.has(id)) addContext(id, "departing");
+      }
+      for (const entry of entries.values()) {
+        const location = world.get(entry.id);
+        const node = model.nodes.get(entry.id);
+        const origin = project(location.point);
+        const role = entry.layer || (!entry.local ? "background" : roleOf(entry, emphasis));
+        const appearance = nodeAppearance(node, origin.scale * location.size, role, origin.scale * location.size / 100 + .60);
+        const parent = world.get(model.parent(entry.id));
+        const targetOpacity = appearance.opacity * (role === "latent" ? mix(1, .28, parent.open) : 1);
+        const old = visibility.get(entry.id);
+        const initial = !observing ? targetOpacity : 0;
+        const opacity = mix(old?.opacity ?? initial, targetOpacity, amount);
+        const captionOpacity = entry.local || role === "preview"
+          ? mix(old?.captionOpacity ?? (!observing ? appearance.captionOpacity : 0), appearance.captionOpacity, amount) : 0;
+        if (opacity > .018 || targetOpacity > .018) visibility.set(entry.id, { opacity, captionOpacity });
+        else visibility.delete(entry.id);
+        appearance.opacity = opacity;
+        appearance.captionOpacity = captionOpacity;
+        result.set(entry.id, { ...origin, ...entry, origin, location, node, appearance, role,
+          navigable: entry.local || role === "preview" });
+      }
+      return result;
+    }
+
+    const longitudinal = point => frame.portrait ? point.y : point.x;
+    const transverse = point => frame.portrait ? point.x : point.y;
+    const screenPoint = (along, across) => frame.portrait ? v(across, along, 0) : v(along, across, 0);
+
+    function localPort(entry, slot, side) {
+      const radius = entry.appearance.radius;
+      const step = Math.min(14, radius * 1.34 / Math.max(1, slot.count - 1));
+      const offset = (slot.index - (slot.count - 1) / 2) * step;
+      const reach = Math.sqrt(Math.max(0, (radius * .80) ** 2 - offset ** 2));
+      const direction = side === "from" ? 1 : -1;
+      return screenPoint(longitudinal(entry) + direction * reach, transverse(entry) + offset);
+    }
+
+    function placeBoundary(links, entries) {
+      const ends = new Map();
+      for (const side of ["from", "to"]) {
+        const local = side === "from" ? "to" : "from";
+        const boundary = links.filter(link => !link[side].local && entries.get(link[local].id).visible)
+          .map(link => ({ link, anchor: localPort(entries.get(link[local].id), link.ports[local], local) }));
+        if (!boundary.length) continue;
+        boundary.sort((a, b) => transverse(a.anchor) - transverse(b.anchor) || a.link.id.localeCompare(b.link.id));
+        const low = frame.portrait ? 33 : frame.top + 10;
+        const high = frame.portrait ? width - 33 : frame.bottom - 10;
+        const gap = Math.min(frame.portrait ? 22 : 26, (high - low) / Math.max(1, boundary.length - 1));
+        const starts = boundary.map(({ anchor }) => longitudinal(anchor));
+        const reach = frame.portrait ? clamp(height * .14, 47, 102) : clamp(width * .16, 78, 203);
+        const outer = side === "from" ? Math.min(...starts) - reach : Math.max(...starts) + reach;
+        const along = clamp(outer, frame.portrait ? frame.top + 8 : frame.left + 25, frame.portrait ? frame.bottom - 7 : frame.right - 25);
+        let previous = low - gap;
+        boundary.forEach(({ link, anchor }, index) => {
+          const across = clamp(transverse(anchor), previous + gap, high - (boundary.length - 1 - index) * gap);
+          previous = across;
+          const tooClose = Math.hypot(along - longitudinal(anchor), across - transverse(anchor)) < 15;
+          const shifted = tooClose ? clamp(across + (across < (low + high) / 2 ? -23 : 23), low, high) : across;
+          const point = screenPoint(along, shifted);
+          ends.set(link.id, point);
+        });
+      }
+      return ends;
+    }
+
+    function makeCurve(a, b, bundle) {
+      const length = distance(a, b);
+      if (length < 9) return null;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const lane = bundle.lane;
+      const randomArc = (hash(bundle.id + "/arc") % 7 - 3) * .021;
+      const cross = bundle.from.local !== bundle.to.local;
+      const bend = cross ? randomArc : clamp(lane * (frame.compact ? .12 : .15), -.58, .58) + randomArc;
+      const c1 = v(a.x + dx * .33 - dy * bend, a.y + dy * .33 + dx * bend, 0);
+      const c2 = v(b.x - dx * .33 - dy * bend * .72, b.y - dy * .33 + dx * bend * .72, 0);
+      return { a, b, c1, c2, length: length + Math.abs(bend * length) * .34, bundle };
+    }
+
+    function curveFor(bundle, entries, outer) {
+      const from = entries.get(bundle.from.id), to = entries.get(bundle.to.id);
+      if (!from || !to || (bundle.from.local && !from.visible) || (bundle.to.local && !to.visible)) return null;
+      const a = bundle.from.local ? localPort(from, bundle.ports.from, "from") : outer;
+      const b = bundle.to.local ? localPort(to, bundle.ports.to, "to") : outer;
+      return a && b ? makeCurve(a, b, bundle) : null;
+    }
+
+    const transferProgress = progress => mix(progress, smoothing(progress), .32);
+
+    function followCurve(curve, progress, lens) {
+      const p = transferProgress(progress);
+      const point = pointOn(curve, p);
+      if (!curve.outer) {
+        const strength = .72 * Math.sin(Math.PI * p);
+        lens.x = (mix(curve.a.x, curve.b.x, p) - point.x) * strength;
+        lens.y = (mix(curve.a.y, curve.b.y, p) - point.y) * strength;
+      }
+      const margin = frame.compact ? 14 : 23;
+      const x = point.x + lens.x, y = point.y + lens.y;
+      lens.x += clamp(x, frame.left + margin, frame.right - margin) - x;
+      lens.y += clamp(y, frame.top + margin, frame.bottom - margin) - y;
+    }
+
+    function circle(x, y, radius, fill) {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, TAU);
+      ctx.fill();
+    }
+
+    function aura(x, y, radius, color, opacity) {
+      ctx.globalAlpha = clamp(opacity, 0, 1);
+      ctx.drawImage(glowTexture(color), x - radius, y - radius, radius * 2, radius * 2);
+      ctx.globalAlpha = 1;
+    }
+
+    function spark(point, radius, color, opacity) {
+      aura(point.x, point.y, radius * 6.8, color, opacity * .80);
+      circle(point.x, point.y, radius, rgba(color, opacity));
+      circle(point.x, point.y, radius * .42, rgba("#fff4ed", opacity * .92));
+    }
+
+    function drawField(project, time) {
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0, 0, width, height);
+      for (const star of field) {
+        const point = project(star.point);
+        if (!point.visible || point.x < -8 || point.x > width + 8 || point.y < -8 || point.y > height + 8) continue;
+        const opacity = star.opacity * (.94 + .06 * Math.sin(star.phase + time * .34));
+        if (star.size > 1.26 && star.opacity > .47) spark(point, star.size, star.tint, opacity);
+        else circle(point.x, point.y, star.size, rgba(star.tint, opacity * .85));
+      }
+    }
+
+    function drawMist(point, image, w, h, angle, opacity) {
+      ctx.save();
+      ctx.translate(point.x, point.y);
+      ctx.rotate(angle);
+      ctx.globalAlpha = clamp(opacity, 0, 1);
+      ctx.drawImage(image, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    }
+
+    function cloudFor(entry) {
+      if (!clouds.has(entry.id)) clouds.set(entry.id, nodeCloud(entry.node, constellations.get(entry.id)));
+      return clouds.get(entry.id);
+    }
+
+    // Edge previews use the same projected grain shape around their clamped screen anchor.
+    function placeGrain(entry, projection, shift = 1) {
+      const { origin, location, appearance } = entry;
+      const ratio = appearance.radius / Math.max(1, origin.scale * location.size) * shift;
+      return {
+        x: entry.x + (projection.x - origin.x) * ratio,
+        y: entry.y + (projection.y - origin.y) * ratio,
+        scale: clamp(projection.scale / origin.scale, .63, 1.34)
+      };
+    }
+
+    function projectDust(entry, grain, project) {
+      const { point, size } = entry.location;
+      const projection = project(v(point.x + grain.x * size, point.y + grain.y * size, point.z + grain.z * size));
+      return placeGrain(entry, projection);
+    }
+
+    function nodeOpacity(entry, selected) {
+      return clamp(entry.appearance.opacity * (entry.id === selected ? 1.15 : 1), 0, 1);
+    }
+
+    function drawNodeMist(entry, project, selected, time) {
+      const { tilt, wisps } = cloudFor(entry);
+      const { radius, mistCount } = entry.appearance;
+      const color = entry.location.color;
+      const opacity = nodeOpacity(entry, selected);
+      const cluster = entry.node.kind === "cluster";
+      const density = opacity * (cluster ? mix(1, .24, entry.location.open) : .46) *
+        (entry.id === selected ? 1.27 : 1);
+      const angle = tilt + (frame.portrait ? Math.PI / 2 : 0) + yaw * .14;
+      const texture = mistTexture(color);
+      if (entry.role === "latent") {
+        if (cluster) drawMist(entry, texture, radius * 3.12, radius * 2.47, angle, density * .56);
+        return;
+      }
+      aura(entry.x, entry.y, radius * 1.775, color, Math.min(1, density * .50));
+      drawMist(entry, texture, radius * 4.12, radius * 3.47, angle, Math.min(1, density * 1.1));
+      drawMist({ x: entry.x - radius * .14, y: entry.y + radius * .14 },
+        texture, radius * 3.22, radius * 2.30, angle + 2.3, density * .65);
+      for (const wisp of wisps.slice(0, mistCount)) {
+        const point = projectDust(entry, wisp, project);
+        const shimmer = .90 + Math.sin(wisp.phase + time * .22) * .10;
+        aura(point.x, point.y, radius * (.345 + wisp.size * .225), color, density * wisp.opacity * shimmer * .15);
+      }
+    }
+
+    function drawConstellation(entry, constellation, project, opacity, time) {
+      const color = entry.location.color;
+      const radius = entry.appearance.radius;
+      const drawPoint = ([x, y, z]) => projectDust(entry, { x, y, z }, project);
+      const guideAlpha = opacity * (constellation.name === "queue" || constellation.name === "parallel" ? .16 : .07);
+      ctx.save();
+      ctx.strokeStyle = rgba(color, guideAlpha);
+      ctx.lineWidth = .65;
+      ctx.lineCap = "round";
+      for (const path of constellation.paths) {
+        ctx.beginPath();
+        for (const [index, anchor] of path.entries()) {
+          const point = drawPoint(anchor);
+          if (index === 0) ctx.moveTo(point.x, point.y);
+          else ctx.lineTo(point.x, point.y);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      const maxStars = Math.round(clamp(radius * (opacity < .32 ? 2.4 : 5.2), 28, constellation.stars.length));
+      const stars = constellation.stars.slice(0, maxStars).map(star => ({ star, point: projectDust(entry, star, project) }));
+      stars.sort((a, b) => a.point.scale - b.point.scale);
+      for (const { star, point } of stars) {
+        const depth = clamp(.65 + (point.scale - 1) * 1.7 - star.z * .35, .28, 1);
+        const light = .92 + Math.sin(star.phase + time * .30) * .08;
+        const size = clamp(star.size * point.scale * (.68 + depth * .41), .31, 1.72);
+        const tint = depth > .78 && star.size > 1.23 ? "#fff2e0" : color;
+        circle(point.x, point.y, size, rgba(tint, opacity * light * star.opacity * depth));
+      }
+      for (const [index, anchor] of constellation.anchors.entries()) {
+        const point = drawPoint(anchor);
+        const size = clamp(radius * .049 * point.scale, 1.23, constellation.name === "batch" ? 2.72 : 2.15);
+        const brightness = constellation.name === "queue" ? .56 + .083 * index : .88;
+        spark(point, size, color, opacity * brightness);
+      }
+    }
+
+    function drawNodeStars(entry, project, selected, time) {
+      const { core, dustCount } = entry.appearance;
+      const color = entry.location.color;
+      const opacity = nodeOpacity(entry, selected);
+      if (entry.role === "latent") {
+        spark(entry, entry.node.kind === "cluster" ? 1.8 : 1.48, color, opacity * .85);
+        return;
+      }
+      const cloud = cloudFor(entry);
+      if (cloud.constellation) {
+        drawConstellation(entry, cloud.constellation, project, opacity, time);
+        return;
+      }
+      const grains = opacity < .26 ? Math.ceil(dustCount * .46) : dustCount;
+      for (const star of cloud.stars.slice(0, grains)) {
+        const point = projectDust(entry, star, project);
+        const light = .91 + Math.sin(star.phase + time * .30) * .08;
+        circle(point.x, point.y, clamp(star.size * point.scale, .34, 1.62), rgba(color, opacity * light * star.opacity * .68));
+      }
+      spark(entry, core, color, opacity);
+      if (entry.node.kind === "state" || entry.id === selected) {
+        ctx.strokeStyle = rgba(color, opacity * .56);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(entry.x, entry.y, core * 2.13, core * 1.77, -.22, 0, TAU);
+        ctx.stroke();
+      }
+    }
+
+    function drawIlluminatedStars(glows) {
+      if (reducedMotion.matches) return;
+      const levels = new Map();
+      for (const { children, progress, strength } of glows) {
+        children.forEach((id, index) => {
+          const offset = .60 * index / Math.max(1, children.length - 1);
+          const level = strength * smoothing(clamp((progress - offset) / .34, 0, 1));
+          if (level > (levels.get(id) || 0)) levels.set(id, level);
+        });
+      }
+      for (const [id, level] of levels) {
+        const star = views.get(id);
+        if (star?.visible && (star.role === "latent" || star.role === "preview")) {
+          spark(star, star.node.kind === "cluster" ? 1.8 : 1.48, star.location.color, .53 * level);
+        }
+      }
+    }
+
+    function grainPoint(curve, at, spread) {
+      const point = pointOn(curve, at);
+      const before = pointOn(curve, Math.max(0, at - .022));
+      const after = pointOn(curve, Math.min(1, at + .022));
+      const length = distance(before, after) || 1;
+      point.x += (before.y - after.y) / length * spread;
+      point.y += (after.x - before.x) / length * spread;
+      return point;
+    }
+
+    function drawPath(curve, emphasis, time, moving, trail = 0) {
+      if (emphasis < .024) return;
+      const { color, length, bundle } = curve;
+      const phase = moving ? time * .105 : 0;
+      const index = hash(bundle.id);
+      const count = clamp(Math.round(length * .20), 9, 57);
+      const spread = clamp(length * .13, 6, curve.outer ? 16 : 21);
+      for (let i = 0; i < count; i++) {
+        const grain = streamGrains[(i + index % streamGrains.length) % streamGrains.length];
+        const t = ((i + grain.gap) / count + (index % 61) / 61 + phase) % 1;
+        const taper = Math.sin(Math.PI * t) ** .55;
+        const drift = grain.spread * .78 + Math.sin(grain.phase + t * 8) * .22;
+        const p = grainPoint(curve, t, drift * spread * taper);
+        const twinkle = .76 + Math.sin(grain.phase + time * 1.6) * .24;
+        const light = clamp(emphasis * (.54 + grain.depth * .46) * twinkle * (moving ? taper : .37 + taper * .63), 0, 1);
+        const size = .43 + grain.size * 1.42;
+        if (grain.size > .45) spark(p, size, color, light);
+        else circle(p.x, p.y, size, rgba(color, light * .84));
+      }
+      const heads = clamp(Math.ceil(length / 66), 2, 7);
+      const spacing = clamp(4.6 / Math.max(1, length), .008, .065);
+      for (let i = 0; i < heads; i++) {
+        const t = ((i + .5) / heads + phase) % 1;
+        const light = emphasis * Math.min(1, t * 12, (1 - t) * 12);
+        if (trail > .03) {
+          for (let tail = 4; tail > 0 && t >= tail * spacing; tail--) {
+            const p = pointOn(curve, t - tail * spacing), fade = 1 - tail / 5;
+            circle(p.x, p.y, mix(.52, 1.34, fade), rgba(color, light * fade * .84 * trail));
+          }
+        }
+        spark(pointOn(curve, t), mix(1.25, 1.85, trail), color, Math.min(1, light));
+      }
+    }
+
+    function foldedTransfer(edge) {
+      const from = model.represent(model.endpoint(edge, "from"), scope).id;
+      const to = model.represent(model.endpoint(edge, "to"), scope).id;
+      const entry = [views.get(to), views.get(from)].find(candidate => candidate?.local && candidate.visible);
+      if (!entry) return null;
+      const r = entry.appearance.radius;
+      const center = longitudinal(entry), across = transverse(entry);
+      // A folded handoff stays inside its visible star and follows the flow axis.
+      return {
+        a: screenPoint(center - r * .60, across + r * .23),
+        c1: screenPoint(center - r * .28, across - r * .56),
+        c2: screenPoint(center + r * .22, across - r * .55),
+        b: screenPoint(center + r * .59, across + r * .06),
+        length: r * 1.46
+      };
+    }
+
+    function portPulse(point, color, age) {
+      const radius = 4 + age * 15;
+      ctx.lineWidth = 1.15;
+      ctx.strokeStyle = rgba(color, (1 - age) * .56);
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, radius, 0, TAU);
+      ctx.stroke();
+    }
+
+    function drawPacket(curve, point, progress, color, isData, calm) {
+      if (curve && isData) {
+        const span = clamp(76 / curve.length, .14, .58);
+        const count = 18;
+        for (let index = count; index > 0; index--) {
+          const fraction = index / count;
+          const at = progress - span * fraction;
+          if (at < 0) continue;
+          const tail = grainPoint(curve, at, Math.sin(index * 2.57) * (1 + fraction * 3.4));
+          const alpha = (1 - fraction) ** 1.4;
+          if (fraction < .54) spark(tail, 1 + alpha * 2, color, alpha * .87);
+          else circle(tail.x, tail.y, .72 + alpha, rgba(color, alpha * .8));
+        }
+        if (!calm && progress < .20) portPulse(curve.a, color, progress / .20);
+        if (!calm && progress > .82) portPulse(curve.b, color, (progress - .82) / .18);
+        aura(point.x, point.y, calm ? 23 : 34, color, calm ? .39 : .69);
+      }
+      spark(point, isData ? (calm ? 3.4 : 4.75) : 2.45, color, calm ? .85 : 1);
+    }
+
+    function render(now, { selected, hoverId, traces, activeNodes = [], glows = [], carry, guided = false,
+      overlapLayers = false, held = false, calm = false, motion = 0 }) {
+      resize(now);
+      if (!width || !height) return { nodes: views, paths, packets: [], width: 0, height: 0 };
+      tickCamera(now);
+      const elapsed = Math.min(64, lastTime === null ? 16 : now - lastTime);
+      const amount = held ? 0 : reducedMotion.matches || !observing ? 1 : 1 - Math.exp(-elapsed / 125);
+      lastTime = now;
+      world = transformWorld(scope, amount, true);
+      const lens = v(0, 0, 0);
+      const project = projection(guided ? traces : [], lens);
+      const scene = model.scene(scope);
+      const emphasis = sceneEmphasis(scene, selected, traces, activeNodes, guided, calm);
+      views = projectNodes(scene, project, emphasis, amount, overlapLayers);
+      const links = model.displayLinks(scope, emphasis.edges, overlapLayers);
+      let boundary = placeBoundary(links, views);
+      const transfer = guided && !reducedMotion.matches && traces.length === 1 && traces[0].progress !== null ? traces[0] : null;
+      if (transfer) {
+        const bundle = links.find(link => link.edges.includes(transfer.edge));
+        const outer = bundle && boundary.get(bundle.id);
+        const curve = bundle && curveFor(bundle, views, outer);
+        if (curve) {
+          curve.outer = outer;
+          followCurve(curve, transfer.progress, lens);
+          if (Math.abs(lens.x) + Math.abs(lens.y) > .1) {
+            for (const entry of views.values()) {
+              entry.x += lens.x;
+              entry.y += lens.y;
+              entry.origin.x += lens.x;
+              entry.origin.y += lens.y;
+            }
+            boundary = placeBoundary(links, views);
+          }
+        }
+      }
+      paths = new Map();
+      const time = reducedMotion.matches ? 0 : motion;
+      drawField(project, time);
+      ctx.globalCompositeOperation = "screen";
+      const span = Math.max(width, height);
+      drawMist({ x: width * .52, y: height * .51 }, mistTexture(backdropTint), span * 1.55,
+        span * .69, frame.portrait ? -1.02 : -.40, .35);
+      const visible = [...views.values()].filter(entry => entry.visible && entry.appearance.opacity > .025 &&
+        entry.x > -170 && entry.x < width + 170 && entry.y > -170 && entry.y < height + 170)
+        .sort((a, b) => b.depth - a.depth);
+      const skyTime = calm ? time * .70 : time;
+      for (const entry of visible) drawNodeMist(entry, project, selected, skyTime);
+      ctx.globalCompositeOperation = "source-over";
+
+      const fade = transition ? smoothing(clamp(((frozenAt ?? now) - transition.start) / transition.ms, 0, 1)) : 1;
+      function drawLink(bundle, alpha = 1, interactive = true) {
+        const from = views.get(bundle.from.id), to = views.get(bundle.to.id);
+        const outer = interactive ? boundary.get(bundle.id) : null;
+        const curve = curveFor(bundle, views, outer);
+        if (!curve) return;
+        const edge = bundle.edges[0];
+        const active = bundle.edges.some(item => emphasis.edges.has(item.id));
+        const related = emphasis.nodes.has(from.id) || emphasis.nodes.has(to.id);
+        const color = edge.kind === "data" ? (bundle.lane < 0 && from.location.color !== to.location.color ? to.location.color : from.location.color)
+          : colorOfKind[edge.relation || edge.kind];
+        const lightTarget = active ? 1 : 0;
+        const previousLight = streamLight.get(bundle.id) ?? 0;
+        const activity = calm && !reducedMotion.matches && interactive
+          ? mix(previousLight, lightTarget, 1 - Math.exp(-elapsed / 280)) : lightTarget;
+        if (interactive) streamLight.set(bundle.id, activity);
+        const background = hoverId === bundle.id ? .74 : guided ? (related ? .29 : .16) : .39;
+        const brightness = mix(background, 1, activity);
+        Object.assign(curve, { color, outer, active });
+        drawPath(curve, brightness * alpha, time, !reducedMotion.matches && (active || !guided), activity);
+        if (outer) spark(outer, 2.4, color, brightness);
+        if (interactive) paths.set(bundle.id, curve);
+      }
+      for (const bundle of links) drawLink(bundle, fadingPaths.has(bundle.id) ? 1 : Math.max(.24, fade));
+      if (overlapLayers) {
+        // Preview neighboring operations with their actual links.
+        for (const child of model.children.get(scope) || []) {
+          if (model.nodes.get(child).kind !== "cluster") continue;
+          for (const bundle of model.scene(child).links) {
+            if (bundle.from.local && bundle.to.local && !paths.has(bundle.id)) drawLink(bundle, .42, false);
+          }
+        }
+      }
+      if (fade < 1) {
+        for (const curve of fadingPaths.values()) {
+          if (!paths.has(curve.bundle.id) && !curve.outer) drawLink(curve.bundle, (1 - fade) * .62, false);
+        }
+      } else if (fadingPaths.size) fadingPaths = new Map();
+      for (const entry of visible) drawNodeStars(entry, project, selected, skyTime);
+      if (glows.length) drawIlluminatedStars(glows);
+      for (const { id } of activeNodes) {
+        const representative = model.represent(id, scope).id;
+        const point = views.get(representative) || project(world.get(id).point);
+        if (!point.visible) continue;
+        spark(point, (point.appearance?.core || 2.3) * 1.19, world.get(representative).color, 1);
+      }
+      const packets = [];
+      for (const trace of traces) {
+        if (trace.progress === null) continue;
+        const curve = [...paths.values()].find(path => path.bundle.edges.includes(trace.edge)) || foldedTransfer(trace.edge);
+        if (!curve) continue;
+        const progress = transferProgress(trace.progress);
+        const point = pointOn(curve, progress);
+        const isData = trace.edge.kind === "data";
+        const color = curve.color || world.get(model.endpoint(trace.edge, "from")).color;
+        drawPacket(curve, point, progress, color, isData, calm);
+        if (isData) packets.push({ ...point, label: trace.label, id: trace.id, edgeId: trace.edge.id, color });
+      }
+      if (carry && !packets.length) {
+        const representative = model.represent(carry.node, scope).id;
+        const entry = views.get(representative);
+        const curve = [...paths.values()].find(path => path.bundle.edges.includes(carry.edge));
+        const point = curve ? curve[carry.side === "from" ? "a" : "b"] : entry?.visible ? entry : null;
+        if (point) {
+          const color = curve?.color || entry.location.color;
+          const x = clamp(point.x, frame.left + 11, frame.right - 11);
+          const y = clamp(point.y, frame.top + 11, frame.bottom - 11);
+          spark(v(x, y, 0), 3, color, .97);
+          packets.push({ x, y, id: carry.id, edgeId: carry.edge.id, label: carry.label, color });
+        }
+      }
+      observing = true;
+      lastPaths = paths;
+      return { nodes: views, paths, packets, width, height, frame, settled: !transition };
+    }
+
+    function hits(x, y, touch) {
+      const point = v(x, y, 0);
+      const threshold = touch ? 22 : 12;
+      const routes = [];
+      for (const curve of paths.values()) {
+        let closest = Infinity;
+        const samples = Math.max(16, Math.ceil(curve.length / 7));
+        let previous = pointOn(curve, .05);
+        for (let i = 1; i <= samples; i++) {
+          const next = pointOn(curve, .05 + .9 * i / samples);
+          closest = Math.min(closest, segmentDistance(point, previous, next));
+          previous = next;
+        }
+        if (closest <= threshold) routes.push({ bundle: curve.bundle, distance: closest });
+      }
+      routes.sort((a, b) => a.distance - b.distance);
+      const candidates = touch ? routes : routes.filter(route => route.distance <= routes[0].distance + 6);
+      return candidates.map(route => route.bundle);
+    }
+
+    function starAt(x, y) {
+      const targets = [...views.values()].filter(entry => entry.visible && entry.navigable);
+      targets.sort((a, b) => distance(a, { x, y }) - distance(b, { x, y }));
+      const target = targets[0];
+      return target && distance(target, { x, y }) <= clamp(target.appearance.radius * .56, 13, 42) ? target.id : null;
+    }
+
+    return {
+      focus, render, hits, starAt,
+      freeze(now) { tickCamera(now); frozenAt = now; },
+      resume(now) {
+        if (transition && frozenAt !== null) transition.start += now - frozenAt;
+        frozenAt = null;
+      },
+      cancel(now) {
+        tickCamera(now);
+        transition = null;
+        frozenAt = null;
+      },
+      orbit(dx, dy) {
+        yaw = (yaw + dx * .008) % TAU;
+        pitch = clamp(pitch + dy * .008, -1.24, 1.24);
+      },
+      scale(factor) { zoom = clamp(zoom * factor, .63, 2.7); }
+    };
+  }
+
+  return { create };
+})();
+</script>
+  <script>"use strict";
+
+(() => {
+  const el = id => document.getElementById(id);
+  const graph = StarMap.graph(JSON.parse(el("graph-data").textContent));
+  const root = graph.data.rootId;
+  const world = el("scene"), canvas = el("sky"), dock = el("dock");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const sky = StarSky.create(canvas, graph, reduced, measureInsets);
+  const typeNames = {
+    data: "数据", call: "调用", trigger: "触发", dependency: "依赖", thought: "关系",
+    cause: "因果", prerequisite: "前提", supports: "支持", opposes: "反对", relates: "关联"
+  };
+  const fieldNames = { input: "输入", process: "处理", output: "输出", thread: "线程", device: "执行侧", bottleneck: "卡点" };
+  const kindNames = { cluster: "星团", operation: "操作", event: "入口", state: "结果", concept: "概念" };
+  const claimNames = { fact: "事实", inferred: "推断", unknown: "未知" };
+  const processorNames = { cpu: "CPU", mixed: "CPU → GPU", gpu: "GPU", device: "设备固件", "host-device": "主机 ↔ 设备" };
+  const bottleneckNames = { lock: "等锁", files: "文件读写", cpu: "CPU 计算", upload: "纹理上传", gpu: "GPU 绘制",
+    network: "网络等待", trigger: "触发与防抖", device: "设备处理与回执" };
+  const labels = new Map(), streams = new Map(), packets = new Map(), gestures = new Map();
+  const ambientPlans = new Map();
+  const captionStates = new WeakMap();
+  const placementsByLabel = new WeakMap();
+  const bottleneckNodes = new Set([...graph.nodes.values()].filter(node => node.details?.bottleneck)
+    .flatMap(node => graph.path(node.id)));
+  const selectedNotes = new Map();
+  const notesKey = "interactive-star-map:" + StarMap.hash(graph.data.title + "/" + root);
+  let scope = root, selected = root, hoverId = null;
+  let playing = null, lastStep = null, detached = false, paused = false;
+  let detailOpen = false, traceCollapsed = false, page = "概览", overlapping = false;
+  let gestureMoved = false, pinchDistance = 0, tap = null;
+  let motionTime = 0, previewElapsed = 0, previousFrame = null;
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(notesKey) || "{}");
+    for (const [key, text] of Object.entries(saved)) if (typeof text === "string") selectedNotes.set(key, text);
+  } catch { /* Notes remain available in this session. */ }
+
+  function element(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  }
+
+  function button(text, fn, className = "control") {
+    const control = element("button", text, className);
+    control.type = "button";
+    control.addEventListener("click", fn);
+    return control;
+  }
+
+  function titleOf(id) { return graph.nodes.get(id).label; }
+  function isInside(ancestor, id) { return graph.path(id).includes(ancestor); }
+  function tier(id) { return ["domain", "area", "route", "phase"][Math.min(3, graph.path(id).length - 2)]; }
+
+  function measureInsets(bounds) {
+    const hero = world.querySelector(".hero");
+    const crumb = el("level-nav");
+    const mast = world.querySelector(".mast");
+    const top = Math.max(mast.getBoundingClientRect().bottom,
+      hero.getBoundingClientRect().bottom, crumb.getBoundingClientRect().bottom) - bounds.top + 9;
+    if (dock.hidden || dock.dataset.content === "collapsed") return { top, panel: null };
+    const r = dock.getBoundingClientRect();
+    return { top, panel: { x: r.left - bounds.left, y: r.top - bounds.top, w: r.width, h: r.height } };
+  }
+
+  function updateCrumbs() {
+    const ids = graph.path(scope).slice(1);
+    const crumbs = el("crumbs");
+    crumbs.replaceChildren();
+    for (const id of ids) {
+      if (id !== ids[0]) crumbs.append(element("span", "›", "level-chevron"));
+      const crumb = button(titleOf(id), () => browse(id), "control level-label");
+      if (id === scope) crumb.setAttribute("aria-current", "location");
+      crumbs.append(crumb);
+    }
+    el("level-nav").hidden = !ids.length;
+    el("up").hidden = scope === root && selected === root;
+    el("overview").setAttribute("aria-pressed", String(scope === root && selected === root));
+    world.classList.toggle("detail-focus", scope !== root && (graph.children.get(scope)?.length || 0) > 3);
+  }
+
+  function claimList(container, claims) {
+    if (!claims?.length) return;
+    const list = element("ul", undefined, "claims");
+    for (const claim of claims) {
+      const item = element("li", "[" + claimNames[claim.status] + "] " + claim.text);
+      if (claim.note) item.append(element("small", claim.note));
+      for (const sourceId of claim.sourceIds || []) {
+        const source = graph.sources.get(sourceId);
+        if (source) item.append(element("small", source.locator + (source.excerpt ? " · " + source.excerpt : "")));
+      }
+      list.append(item);
+    }
+    container.append(list);
+  }
+
+  function disclosure(label, content) {
+    const block = element("details");
+    block.append(element("summary", label), content);
+    return block;
+  }
+
+  function facts(entries, className) {
+    const list = element("dl", undefined, className);
+    for (const [label, value] of entries) {
+      if (value === undefined || value === "") continue;
+      const cell = element("div");
+      const body = typeof value === "object" ? JSON.stringify(value, null, 2) : String(value);
+      cell.append(element("dt", label), element("dd", body));
+      list.append(cell);
+    }
+    return list;
+  }
+
+  function describeRoute(edge, direction) {
+    const other = graph.endpoint(edge, direction === "in" ? "from" : "to");
+    const from = graph.ports.get(edge.from), to = graph.ports.get(edge.to);
+    const type = typeNames[edge.relation || edge.kind];
+    const detail = from && to ? from.label + " → " + to.label + " · " + from.payloadType : edge.label;
+    return { other, label: (direction === "in" ? "← " : "→ ") + titleOf(other),
+      detail: type + " · " + (from ? edge.label + " · " : "") + detail + (edge.condition ? " · " + edge.condition : "") };
+  }
+
+  function routeButton(edge, direction, destination) {
+    const info = describeRoute(edge, direction);
+    const item = button(info.label, () => follow(edge, direction, destination));
+    item.dataset.edgeId = edge.id;
+    item.dataset.direction = direction;
+    item.append(element("small", info.detail));
+    return item;
+  }
+
+  function routesForNode(id) {
+    const routes = { in: [], out: [] };
+    for (const edge of graph.edges.values()) {
+      const from = isInside(id, graph.endpoint(edge, "from")), to = isInside(id, graph.endpoint(edge, "to"));
+      if (from !== to) routes[from ? "out" : "in"].push(edge);
+    }
+    return routes;
+  }
+
+  function inputOutput(node, routes) {
+    const sides = ["in", "out"];
+    const ports = sides.map(side => {
+      const own = [...graph.ports.values()].filter(port => port.nodeId === node.id && port.direction === side);
+      const crossed = routes[side].map(edge => graph.ports.get(side === "in" ? edge.to : edge.from)).filter(Boolean);
+      const cards = new Map();
+      for (const port of new Set(own.concat(crossed))) {
+        const key = JSON.stringify([port.label, port.payloadType, port.fields]);
+        if (!cards.has(key)) cards.set(key, []);
+        cards.get(key).push(port);
+      }
+      return [...cards.values()];
+    });
+    const descriptions = [node.details?.input, node.details?.output];
+    if (ports.every(items => !items.length) && descriptions.every(value => !value)) return null;
+    const result = element("div", undefined, "io-cards");
+    const toggle = element("div", undefined, "io-switch");
+    toggle.setAttribute("role", "group");
+    toggle.setAttribute("aria-label", "数据方向");
+    const query = element("div", undefined, "io-cards");
+    const names = ["输入数据", "输出数据"];
+    const controls = names.map((label, index) => button(label, () => show(index)));
+    function show(index) {
+      controls.forEach((control, i) => control.setAttribute("aria-pressed", String(i === index)));
+      query.replaceChildren();
+      if (descriptions[index]) query.append(element("p", descriptions[index], "summary"));
+      const plans = index === 0 && node.kind === "cluster"
+        ? [...graph.scenarios.values()].map(scenario => [scenario, StarMap.overviewPlan(graph, scenario, node.id)]) : [];
+      for (const group of ports[index]) {
+        const [port] = group;
+        const card = element("article", undefined, "io-card");
+        card.append(element("h3", port.label), element("code", port.payloadType, "io-type"));
+        if (port.fields) card.append(facts(Object.entries(port.fields), "io-parameters"));
+        if (plans.length) {
+          const replays = element("div", undefined, "inlet-replays");
+          for (const [scenario, plan] of plans) {
+            const entry = group.find(inlet => StarMap.inletPlan(graph, plan, node.id, inlet.id));
+            if (entry) {
+              const control = button("▶ 回放 · " + scenario.label, () => start(scenario.id, true, { scope: node.id, portId: entry.id }));
+              control.setAttribute("aria-label", "从此输入回放 · " + scenario.label);
+              replays.append(control);
+            }
+          }
+          if (replays.children.length) card.append(replays);
+        }
+        query.append(card);
+      }
+      if (!query.children.length) query.append(element("p", "本层未定义" + names[index], "summary"));
+    }
+    toggle.append(...controls);
+    result.append(toggle, query);
+    show(ports[0].length || descriptions[0] ? 0 : 1);
+    return result;
+  }
+
+  function inspectorPages(node) {
+    const data = node.details || {};
+    const children = graph.children.get(node.id) || [];
+    const overview = element("section", undefined, "inspector-page");
+    if (data.processor || data.device) {
+      const sides = element("p", undefined, "processor");
+      sides.append(element("span", "执行侧"), element("strong", data.processor ? processorNames[data.processor.kind] : String(data.device)));
+      if (data.processor) {
+        sides.dataset.processor = data.processor.kind;
+        const detail = data.processor.detail || data.device;
+        if (detail) sides.append(element("span", detail, "processor-detail"));
+      }
+      overview.append(sides);
+    }
+    if (data.bottleneck) {
+      const card = element("section", undefined, "bottleneck");
+      const heading = element("p", undefined, "bottleneck-kinds");
+      heading.append(element("strong", "卡点"));
+      const { kinds = [], reason = data.bottleneck } = data.bottleneck;
+      for (const kind of kinds) heading.append(element("span", bottleneckNames[kind], "bottleneck-type"));
+      card.append(heading, element("p", reason));
+      overview.append(card);
+    }
+    if (data.summary) overview.append(element("p", String(data.summary), "summary"));
+    const brief = Object.entries(data).filter(([key]) => ["input", "process", "output"].includes(key));
+    if (brief.length) overview.append(facts(brief.map(([key, value]) => [fieldNames[key], value]), "overview-flow"));
+    if (data.thread) {
+      const list = element("ul", undefined, "chips");
+      for (const thread of [data.thread].flat()) list.append(element("li", String(thread)));
+      overview.append(list);
+    }
+    const entries = [...graph.scenarios.values()].filter(scenario => scenario.entryNodeId === node.id);
+    if (entries.length) {
+      const starts = element("div", undefined, "child-list");
+      for (const scenario of entries) starts.append(button("▶ " + scenario.label, () => start(scenario.id)));
+      overview.append(starts);
+    }
+    if (children.length) {
+      const next = element("div", undefined, "child-list");
+      next.setAttribute("aria-label", "下一级星团");
+      for (const child of children) next.append(button(titleOf(child) + " ›", () => browse(child)));
+      overview.append(next);
+    }
+    const pages = [["概览", overview]];
+    const routes = routesForNode(node.id);
+    const io = inputOutput(node, routes);
+    if (io) {
+      const section = element("section", undefined, "inspector-page");
+      section.append(io);
+      pages.push(["数据", section]);
+    }
+    if (routes.in.length || routes.out.length) {
+      const section = element("section", undefined, "inspector-page");
+      for (const [direction, edges] of Object.entries(routes)) {
+        if (!edges.length) continue;
+        const list = element("div", undefined, "exchange-list");
+        for (const edge of edges) {
+          list.append(routeButton(edge, direction));
+          if (edge.claims?.length) {
+            const evidence = element("div");
+            claimList(evidence, edge.claims);
+            list.append(disclosure("来源", evidence));
+          }
+        }
+        section.append(disclosure(direction === "in" ? "流入" : "流出", list));
+        section.lastElementChild.open = true;
+      }
+      pages.push(["接口", section]);
+    }
+    const extra = Object.entries(data).filter(([key]) => !["summary", "processor", ...Object.keys(fieldNames)].includes(key));
+    if (extra.length || node.claims?.length) {
+      const section = element("section", undefined, "inspector-page");
+      if (extra.length) section.append(facts(extra, "inspector-facts"));
+      claimList(section, node.claims);
+      pages.push(["实现", section]);
+    }
+    const notes = element("section", undefined, "inspector-page");
+    const note = element("textarea");
+    note.value = selectedNotes.get(node.id) || "";
+    note.placeholder = "记下这个星团的观察";
+    note.setAttribute("aria-label", "星图笔记");
+    const status = element("span", "", "note-status");
+    notes.append(note, button("保存笔记", () => {
+      selectedNotes.set(node.id, note.value);
+      try {
+        localStorage.setItem(notesKey, JSON.stringify(Object.fromEntries(selectedNotes)));
+        status.textContent = "已保存在当前浏览器";
+      } catch { status.textContent = "已保存在当前打开的页面"; }
+    }), status);
+    pages.push(["笔记", notes]);
+    return pages;
+  }
+
+  function updateDetails() {
+    const node = graph.nodes.get(selected);
+    const pages = inspectorPages(node);
+    const tabs = el("inspector-tabs"), details = el("details");
+    el("selected").textContent = node.label;
+    el("inspector-location").textContent = kindNames[node.kind];
+    dock.style.setProperty("--tone", graph.positions.get(selected).color);
+    if (!pages.some(([name]) => name === page) && page !== "跟踪") page = "概览";
+    tabs.replaceChildren();
+    details.replaceChildren();
+    for (const [name, content] of pages) {
+      const tab = button(name, () => showPage(name));
+      tab.dataset.page = name;
+      tabs.append(tab);
+      content.dataset.page = name;
+      details.append(content);
+    }
+    if (playing) {
+      const traceTab = button("跟踪", () => showPage("跟踪"));
+      traceTab.dataset.page = "跟踪";
+      tabs.append(traceTab);
+    }
+    syncInspector();
+  }
+
+  function showPage(name) {
+    page = name;
+    traceCollapsed = false;
+    if (name !== "跟踪") el("details").scrollTop = 0;
+    syncInspector();
+  }
+
+  function syncInspector() {
+    const trace = playing && !detached;
+    const showTrace = trace && (!detailOpen || page === "跟踪");
+    const collapsed = showTrace && traceCollapsed;
+    dock.hidden = !detailOpen && !trace;
+    dock.dataset.content = collapsed ? "collapsed" : showTrace && !detailOpen ? "trace" : "details";
+    dock.classList.toggle("dock-left", !detailOpen);
+    el("inspector-header").hidden = !detailOpen || collapsed;
+    el("inspector-tabs").hidden = !detailOpen || collapsed;
+    el("details").hidden = !detailOpen || showTrace;
+    for (const content of el("details").children) content.hidden = content.dataset.page !== page;
+    for (const tab of el("inspector-tabs").children) tab.setAttribute("aria-pressed", String(tab.dataset.page === page));
+    el("player").hidden = !showTrace || collapsed;
+    el("trace-expand").hidden = !collapsed;
+    el("toggle").setAttribute("aria-expanded", String(!collapsed));
+    el("trace-expand").setAttribute("aria-expanded", String(!collapsed));
+  }
+
+  function dismissRoutes() { el("routes").hidden = true; }
+
+  function setFocus(nextScope, node, now, duration = 740) {
+    const changesScope = nextScope !== scope;
+    if (changesScope) {
+      scope = nextScope;
+      dismissRoutes();
+      hoverId = null;
+      el("tip").hidden = true;
+    }
+    if (changesScope || node !== selected) {
+      selected = node;
+      updateCrumbs();
+    }
+    if (changesScope && duration !== null) sky.focus(scope, now, duration);
+  }
+
+  function browse(id, visibleOnly = false) {
+    if (visibleOnly) id = graph.represent(id, scope).id;
+    if (!graph.nodes.has(id)) return;
+    detachPlayback();
+    dismissRoutes();
+    showFollowChoices(false);
+    detailOpen = id !== root;
+    page = "概览";
+    previewElapsed = 0;
+    const now = performance.now();
+    const nextScope = graph.scopeOf(id);
+    const changesScope = nextScope !== scope;
+    // Measure the updated panel and breadcrumbs when the flight begins.
+    setFocus(nextScope, id, now, null);
+    if (detailOpen) updateDetails();
+    else syncInspector();
+    if (changesScope) sky.focus(scope, now, 740);
+  }
+
+  function follow(edge, direction, destination) {
+    browse(destination || describeRoute(edge, direction).other);
+    el("selected").focus({ preventScroll: true });
+  }
+
+  function routesFor(bundle) {
+    return bundle.edges.map(edge => {
+      let direction = bundle.from.local ? "out" : "in";
+      if (selected !== scope && isInside(selected, graph.endpoint(edge, "to"))) direction = "in";
+      return { edge, direction, destination: direction === "in" ? bundle.from.id : bundle.to.id };
+    });
+  }
+
+  function linkAt(bundles, x, y) {
+    const routes = bundles.flatMap(routesFor);
+    const destinations = new Set(routes.map(route => route.destination));
+    if (destinations.size === 1 && (routes.length === 1 || bundles.length === 1)) {
+      const { edge, direction, destination } = routes[0];
+      follow(edge, direction, destination);
+      return;
+    }
+    const picker = el("routes");
+    picker.replaceChildren();
+    picker.append(element("p", "选择星辉"), ...routes.map(({ edge, direction, destination }) => routeButton(edge, direction, destination)));
+    picker.hidden = false;
+    picker.setAttribute("role", "group");
+    picker.setAttribute("aria-label", "选择星辉");
+    picker.style.left = Math.max(8, Math.min(x - 30, canvas.clientWidth - picker.offsetWidth - 8)) + "px";
+    const below = y + 13, above = y - picker.offsetHeight - 13;
+    picker.style.top = Math.max(8, below + picker.offsetHeight <= canvas.clientHeight - 8 ? below : above) + "px";
+    picker.querySelector("button").focus({ preventScroll: true });
+  }
+
+  function overlap(a, b) {
+    return a.x < b.x + b.w + 4 && a.x + a.w + 4 > b.x && a.y < b.y + b.h + 3 && a.y + a.h + 3 > b.y;
+  }
+
+  function position(button, x, y, opacity, scale = 1) {
+    const transform = "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px) translateX(-50%) scale(" + scale.toFixed(3) + ")";
+    if (button.style.transform !== transform) button.style.transform = transform;
+    if (button.style.opacity !== String(opacity)) button.style.opacity = String(opacity);
+    if (button.hidden) button.hidden = false;
+  }
+
+  // Give newly available space time to settle before revealing a label.
+  function captionOpacity(label, target, now, delay = 180) {
+    if (target <= 0) {
+      captionStates.delete(label);
+      return 0;
+    }
+    const clearSince = captionStates.get(label) ?? now;
+    captionStates.set(label, clearSince);
+    return now - clearSince >= delay || reduced.matches ? target : 0;
+  }
+
+  function pinnedPlacement(label, candidates, key, now, fits, settled = true) {
+    let state = placementsByLabel.get(label);
+    if ((!state || state.key !== key) && !settled) return { box: candidates[0], available: false };
+    if (!state || state.key !== key) {
+      const preferred = candidates.findIndex(fits);
+      state = { key, index: Math.max(0, preferred), blockedAt: null };
+      placementsByLabel.set(label, state);
+    }
+    let box = candidates[state.index];
+    if (fits(box)) {
+      state.blockedAt = null;
+      return { box, available: true };
+    }
+    if (state.blockedAt === null) state.blockedAt = now;
+    if (settled && now - state.blockedAt >= 520) {
+      const preferred = candidates.findIndex(fits);
+      if (preferred >= 0) {
+        state.index = preferred;
+        state.blockedAt = null;
+        box = candidates[preferred];
+        return { box, available: true };
+      }
+    }
+    return { box, available: false };
+  }
+
+  function labelInteraction(label, available) {
+    label.style.pointerEvents = available ? "" : "none";
+    label.tabIndex = available ? 0 : -1;
+    label.setAttribute("aria-hidden", String(!available && document.activeElement !== label));
+  }
+
+  function placementKey(frame) {
+    const { top, bottom, left, right } = frame.frame;
+    return [scope, frame.width, frame.height, Math.round(top), Math.round(bottom), Math.round(left), Math.round(right)].join("/");
+  }
+
+  function plotLabels(frame, occupied, now, selection) {
+    const { width, height, nodes } = frame;
+    const layoutKey = placementKey(frame);
+    const visible = [...nodes.values()].filter(entry => entry.visible && entry.navigable &&
+      entry.x >= -18 && entry.x <= width + 18 && entry.y > 18 && entry.y < height + 18);
+    visible.sort((a, b) => Number(b.id === selection) - Number(a.id === selection) ||
+      Number(b.local) - Number(a.local) || Number(b.node.kind === "cluster") - Number(a.node.kind === "cluster") ||
+      a.id.localeCompare(b.id));
+    const shown = new Set();
+    for (const entry of visible) {
+      const { id, node, appearance } = entry;
+      const cluster = node.kind === "cluster";
+      if (!labels.has(id)) {
+        const control = button(undefined, () => browse(id, true), cluster ? "nebula-name aggregate-" + tier(id)
+          : "star" + (node.kind === "state" ? " kind-endpoint" : node.kind === "event" ? " kind-port" : ""));
+        control.dataset.nodeId = id;
+        control.setAttribute("aria-label", node.label);
+        if (bottleneckNodes.has(id)) control.title = node.label + " · 含卡点";
+        control.style.setProperty("--tone", entry.location.color);
+        if (cluster) {
+          control.append(element("span", node.label, "nebula-label"));
+          const children = graph.children.get(id) || [];
+          if (children.length) {
+            const unit = children.every(child => graph.nodes.get(child).kind !== "cluster") ? "步骤" : "星团";
+            control.append(element("span", children.length + " " + unit, "nebula-tier"));
+          }
+        } else {
+          control.caption = element("span", node.label, "star-caption");
+          control.append(element("span", undefined, "star-core"), control.caption);
+        }
+        if (bottleneckNodes.has(id)) control.append(element("span", "◆", cluster ? "nebula-risk" : "star-risk"));
+        el("labels").append(control);
+        labels.set(id, control);
+      }
+      const label = labels.get(id);
+      label.hidden = false;
+      label.dataset.preview = String(entry.role === "preview");
+      label.setAttribute("aria-pressed", String(selection === id));
+      label.classList.toggle("trace-lit", entry.role === "focus" && Boolean(playing && !detached));
+      const scale = appearance.captionScale;
+      if (label.measureWidth !== width) {
+        label.measureWidth = width;
+        label.fullWidth = label.offsetWidth;
+        label.fullHeight = label.offsetHeight;
+      }
+      const w = label.fullWidth * scale, h = label.fullHeight * scale;
+      const x = StarMap.clamp(entry.x, w / 2 + 5, width - w / 2 - 5);
+      const y = cluster ? entry.y + appearance.captionOffset : entry.y - 12;
+      const box = { x: x - w / 2, y: cluster ? y : y + 24 * scale, w, h: cluster ? h : Math.max(13, h - 22 * scale) };
+      const alternate = { ...box, y: entry.y - appearance.captionOffset - h };
+      const choices = cluster ? [box, alternate] : [box];
+      const fits = rect => rect.y >= frame.frame.top - 4 && rect.y + rect.h <= frame.frame.bottom + 24 &&
+        !occupied.some(hit => overlap(hit, rect));
+      const { box: caption, available } = pinnedPlacement(label, choices, layoutKey, now, fits, frame.settled);
+      const target = available ? appearance.captionOpacity : 0;
+      const opacity = captionOpacity(label, target, now);
+      if (label.caption) {
+        const faded = String(opacity);
+        if (label.caption.style.opacity !== faded) label.caption.style.opacity = faded;
+        label.classList.toggle("caption-muted", opacity === 0);
+      }
+      position(label, x, cluster ? caption.y : y, cluster ? opacity : appearance.captionOpacity, scale);
+      labelInteraction(label, Boolean(opacity) || !cluster);
+      if (available) occupied.push(caption);
+      shown.add(id);
+    }
+    for (const [id, label] of labels) {
+      if (shown.has(id) || label.hidden) continue;
+      label.hidden = true;
+      captionStates.delete(label);
+    }
+  }
+
+  function plotStreams(frame, occupied, now, calm) {
+    const shown = new Set();
+    const layoutKey = placementKey(frame);
+    const portals = [...frame.paths].filter(([, curve]) => curve.outer);
+    portals.sort(([a], [b]) => a.localeCompare(b));
+    for (const [id, curve] of portals) {
+      const { outer, bundle, color } = curve;
+      const incoming = !bundle.from.local;
+      const target = incoming ? bundle.from.id : bundle.to.id;
+      if (!streams.has(id)) {
+        const record = { curve };
+        const control = button(undefined, () => {
+          const { bundle, outer } = record.curve;
+          linkAt([bundle], outer.x, outer.y);
+        }, "nebula-name stream-label");
+        control.append(element("small", incoming ? "流入" : "流出"), element("span", titleOf(target)));
+        control.setAttribute("aria-label", (incoming ? "流入 · " : "流出 · ") + titleOf(target));
+        control.style.setProperty("--tone", color);
+        control.style.setProperty("--stream-border", color + "59");
+        record.control = control;
+        streams.set(id, record);
+        el("streams").append(control);
+      }
+      const record = streams.get(id);
+      record.curve = curve;
+      const label = record.control;
+      label.hidden = false;
+      label.classList.toggle("short-port", frame.width <= 440);
+      const w = label.offsetWidth, h = label.offsetHeight;
+      const x = StarMap.clamp(outer.x, w / 2 + 5, frame.width - w / 2 - 5);
+      const desired = outer.y + 9;
+      const clampX = value => StarMap.clamp(value, 5, frame.width - w - 5);
+      const rows = [desired, outer.y - h - 7, desired + 19, outer.y - h - 29, outer.y - h - 47];
+      const shift = Math.min(54, w * .48);
+      const columns = [x - w / 2, x - w / 2 + shift, x - w / 2 - shift,
+        x + 10, x - w - 10, x + 35, x - w - 35].map(clampX);
+      const placements = rows.flatMap(y => columns.map(left =>
+        ({ x: left, y: StarMap.clamp(y, frame.frame.top, frame.frame.bottom - h), w, h })));
+      const { box: rect, available } = pinnedPlacement(label, placements, layoutKey, now,
+        candidate => !occupied.some(hit => overlap(candidate, hit)), frame.settled);
+      const opacity = captionOpacity(label, available ? (!calm && curve.active ? 1 : .76) : 0, now);
+      position(label, rect.x + rect.w / 2, rect.y, opacity);
+      labelInteraction(label, Boolean(opacity));
+      if (available) occupied.push(rect);
+      shown.add(id);
+    }
+    for (const [id, { control }] of streams) {
+      if (shown.has(id) || control.hidden) continue;
+      control.hidden = true;
+      captionStates.delete(control);
+    }
+  }
+
+  function plotPackets(frame, occupied, now) {
+    const active = new Set();
+    for (const packet of frame.packets) {
+      // The same payload keeps its label while the camera crosses levels.
+      const key = JSON.stringify([packet.id, packet.edgeId, packet.label]);
+      active.add(key);
+      if (!packets.has(key)) {
+        const label = element("div", packet.label, "packet-label");
+        el("packets").append(label);
+        packets.set(key, { label, lastSeen: now });
+      }
+      const record = packets.get(key);
+      const { label } = record;
+      record.lastSeen = now;
+      label.style.setProperty("--label-border", packet.color + "92");
+      const w = label.offsetWidth, h = label.offsetHeight;
+      const rect = { x: packet.x - w / 2, y: packet.y - h - 9, w, h };
+      const allowed = rect.x >= 6 && rect.x + w <= frame.width - 6 && rect.y >= frame.frame.top &&
+        rect.y + h <= frame.frame.bottom && !occupied.some(hit => overlap(hit, rect));
+      const opacity = captionOpacity(label, allowed ? 1 : 0, now, 210);
+      position(label, packet.x, rect.y, opacity);
+      if (allowed) occupied.push(rect);
+    }
+    for (const [key, { label, lastSeen }] of packets) {
+      if (active.has(key)) continue;
+      label.style.opacity = String(captionOpacity(label, 0, now));
+      if (now - lastSeen > 340) {
+        label.remove();
+        packets.delete(key);
+      }
+    }
+  }
+
+  function plotCue(frame, step, occupied, now) {
+    const cue = el("cue");
+    const target = step?.node && frame.nodes.get(graph.represent(step.node, scope).id);
+    if (!target?.visible || !["event", "join", "finish"].includes(step.kind)) {
+      cue.style.opacity = String(captionOpacity(cue, 0, now));
+      return;
+    }
+    cue.hidden = false;
+    const title = (step.kind === "finish" ? "✓ " : "") + step.label;
+    if (cue.textContent !== title) {
+      cue.textContent = title;
+      captionStates.delete(cue);
+    }
+    cue.dataset.step = step.kind;
+    const w = cue.offsetWidth, h = cue.offsetHeight;
+    const x = StarMap.clamp(target.x, w / 2 + 6, frame.width - w / 2 - 6);
+    const y = target.y - h - 19;
+    const rect = { x: x - w / 2, y, w, h };
+    const allowed = y >= frame.frame.top && !occupied.some(hit => overlap(hit, rect));
+    position(cue, x, y, captionOpacity(cue, allowed ? 1 : 0, now, 210));
+  }
+
+  function showFollowChoices(open) {
+    el("follow-choices").hidden = !open;
+    const resume = el("follow-choices").querySelector(".resume-follow");
+    if (resume) resume.hidden = playing?.phase !== "paused";
+    el("follow-route").setAttribute("aria-expanded", String(open));
+  }
+
+  function updatePlayer(text) {
+    if (!playing) return;
+    el("play").textContent = playing.phase === "playing" ? "暂停" : playing.phase === "done" ? "重播" : "继续";
+    if (text !== undefined) {
+      el("status").textContent = text;
+      el("status").title = text;
+    }
+    const percent = StarMap.clamp(playing.elapsed / playing.timeline.total, 0, 1);
+    el("progress").setAttribute("aria-valuenow", String(Math.floor(percent * 100)));
+    el("progress").firstElementChild.style.transform = "scaleX(" + percent.toFixed(4) + ")";
+    for (const control of el("trace-choices").children) control.setAttribute("aria-pressed", String(control.dataset.scenario === playing.scenario.id));
+  }
+
+  function start(id, overview = false, inlet = null) {
+    const scenario = graph.scenarios.get(id);
+    if (!scenario) return;
+    const now = performance.now();
+    const plan = overview ? StarMap.overviewPlan(graph, scenario, inlet?.scope) : StarMap.plan(graph, scenario);
+    const timeline = inlet ? StarMap.inletPlan(graph, plan, inlet.scope, inlet.portId) : plan;
+    if (!timeline?.total) return;
+    const initialScope = inlet?.scope || root;
+    playing = { scenario, timeline, overview, inlet, elapsed: 0, phase: "playing" };
+    el("trace-evidence").hidden = !timeline.steps.some(step => step.claims?.length);
+    detached = false;
+    paused = false;
+    detailOpen = false;
+    traceCollapsed = false;
+    page = "跟踪";
+    lastStep = null;
+    dismissRoutes();
+    showFollowChoices(false);
+    setFocus(initialScope, initialScope, now, 0);
+    if (!inlet) sky.focus(root, now, 0);
+    el("trace-heading").textContent = inlet ? "从输入回放" : overview ? "全景演示" : "跟踪一份数据";
+    el("trace-choices").hidden = Boolean(inlet);
+    updatePlayer(scenario.label);
+    syncMotion();
+    syncInspector();
+  }
+
+  function pause() {
+    if (!playing || playing.phase !== "playing") return;
+    playing.phase = "paused";
+    sky.freeze(performance.now());
+    updatePlayer("已暂停 · 数据和镜头停在当前位置");
+  }
+
+  function detachPlayback() {
+    if (!playing || detached) return;
+    pause();
+    detached = true;
+    if (page === "跟踪") page = "概览";
+    sky.cancel(performance.now());
+    syncInspector();
+  }
+
+  function playbackTarget(step) {
+    const nextScope = playing.inlet?.scope || (playing.overview ? root : step.scope);
+    const projection = playing.overview && step.node ? graph.represent(step.node, nextScope) : null;
+    const node = projection ? (projection.local ? projection.id : nextScope) : step.node;
+    return { scope: nextScope, node: node || nextScope };
+  }
+
+  function togglePlayer() {
+    if (!playing) return;
+    if (playing.phase === "playing") pause();
+    else if (playing.phase === "done") start(playing.scenario.id, playing.overview, playing.inlet);
+    else {
+      const now = performance.now();
+      if (detached) {
+        const target = playbackTarget(StarMap.at(playing.timeline, playing.elapsed));
+        setFocus(target.scope, target.node, now, 0);
+        sky.focus(target.scope, now, 0);
+        detailOpen = false;
+        lastStep = null;
+      } else sky.resume(now);
+      detached = false;
+      paused = false;
+      playing.phase = "playing";
+      updatePlayer();
+      syncMotion();
+      syncInspector();
+    }
+  }
+
+  function sceneAt(step, elapsed, id = "main") {
+    const ms = Math.max(0, elapsed - step.start);
+    if (step.kind === "illuminate") {
+      return { traces: [], activeNodes: [], glows: [{ ...step.glow,
+        progress: StarMap.clamp(ms / (step.ms * .84), 0, 1), strength: 1 }] };
+    }
+    if (step.kind === "camera" && step.carry) {
+      return { traces: [], activeNodes: [{ id: step.carry.node, kind: "transfer" }], carry: { ...step.carry, id } };
+    }
+    if (step.kind === "parallel") {
+      const tracks = step.branches.filter(branch => ms < branch.actions.total).map(branch =>
+        sceneAt(StarMap.at(branch.actions, ms), ms, id + "/" + branch.id));
+      return { traces: tracks.flatMap(track => track.traces), activeNodes: tracks.flatMap(track => track.activeNodes),
+        glows: tracks.flatMap(track => track.glows || []) };
+    }
+    const traces = step.edge ? [{ edge: step.edge, id, label: step.label,
+      progress: step.kind === "transfer" ? StarMap.clamp(ms / step.ms, 0, 1) : null }] : [];
+    const glows = step.departure ? [{ ...step.departure, progress: 1,
+      strength: 1 - StarMap.clamp(ms / (step.ms * .52), 0, 1) }] : [];
+    return { traces, glows, activeNodes: step.node ? [{ id: step.node, kind: step.kind }] : [] };
+  }
+
+  function ambientPlan() {
+    if (ambientPlans.has(scope)) return ambientPlans.get(scope);
+    const playlist = graph.data.layout?.overviewScenarios;
+    if (playlist) {
+      const timeline = StarMap.overviewPlan(graph, playlist.map(id => graph.scenarios.get(id)), scope);
+      if (timeline.total) {
+        ambientPlans.set(scope, timeline);
+        return timeline;
+      }
+    }
+    const scenarios = [graph.defaultScenario, ...graph.scenarios.values()].filter(Boolean);
+    let timeline = null;
+    for (const scenario of new Set(scenarios)) {
+      const plan = StarMap.overviewPlan(graph, scenario, scope);
+      if (!plan.total) continue;
+      timeline = plan;
+      break;
+    }
+    ambientPlans.set(scope, timeline);
+    return timeline;
+  }
+
+  function updateFrame(now) {
+    const delta = previousFrame === null ? 0 : StarMap.clamp(now - previousFrame, 0, 64);
+    previousFrame = now;
+    if (!paused && (detached || playing?.phase !== "paused")) {
+      motionTime += delta / 1000;
+      previewElapsed += delta;
+    }
+    let step, trace = { traces: [], activeNodes: [] };
+    if (playing && !detached) {
+      if (playing.phase === "playing") {
+        playing.elapsed += delta;
+        if (playing.elapsed >= playing.timeline.total) {
+          if (!playing.inlet && playing.scenario.loop !== false) {
+            playing.elapsed = 0;
+            setFocus(root, root, now, 660);
+            lastStep = null;
+          } else {
+            playing.elapsed = playing.timeline.total;
+            playing.phase = "done";
+          }
+        }
+      }
+      step = StarMap.at(playing.timeline, playing.elapsed);
+      if (step !== lastStep) {
+        lastStep = step;
+        const target = playbackTarget(step);
+        setFocus(target.scope, target.node, now, step.kind === "camera" ? step.ms : 420);
+        updatePlayer(step.label);
+        const traceEvidence = el("trace-evidence");
+        traceEvidence.replaceChildren();
+        if (step.claims?.length) {
+          const sources = element("div", undefined, "trace-source-content");
+          claimList(sources, step.claims);
+          traceEvidence.append(disclosure("本步来源", sources));
+        }
+      } else if (playing.phase === "playing") updatePlayer();
+      else if (playing.phase === "done") updatePlayer(step.label);
+      trace = sceneAt(step, playing.elapsed);
+    } else if (!reduced.matches) {
+      const ambient = ambientPlan();
+      if (ambient) {
+        const elapsed = previewElapsed % ambient.total;
+        step = StarMap.at(ambient, elapsed);
+        trace = sceneAt(step, elapsed);
+      }
+    }
+    const guided = Boolean(playing && !detached && !playing.overview);
+    const aggregate = scope === root || graph.children.get(scope)?.some(id => graph.nodes.get(id).kind === "cluster");
+    const calm = !guided && aggregate;
+    const selection = calm && playing?.overview && !detached ? scope : selected;
+    if (calm) {
+      trace = { ...trace, activeNodes: [], traces: trace.traces.filter(({ edge, progress }) => progress !== null &&
+        graph.represent(graph.endpoint(edge, "from"), scope).id !== graph.represent(graph.endpoint(edge, "to"), scope).id) };
+    }
+    const frame = sky.render(now, { selected: selection, hoverId, ...trace, motion: motionTime, calm,
+      guided, overlapLayers: overlapping, held: guided && playing.phase === "paused" });
+    if (frame.width) {
+      const occupied = frame.frame.panel ? [frame.frame.panel] : [];
+      plotLabels(frame, occupied, now, selection);
+      plotStreams(frame, occupied, now, calm);
+      plotPackets(frame, occupied, now);
+      plotCue(frame, detailOpen || calm ? null : step, occupied, now);
+    }
+    requestAnimationFrame(updateFrame);
+  }
+
+  function localPoint(event) {
+    const bounds = canvas.getBoundingClientRect();
+    return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+  }
+
+  canvas.addEventListener("pointerdown", event => {
+    dismissRoutes();
+    showFollowChoices(false);
+    if (!gestures.size) {
+      gestureMoved = false;
+      tap = null;
+    }
+    gestures.set(event.pointerId, localPoint(event));
+    if (gestures.size === 2) {
+      const [a, b] = gestures.values();
+      pinchDistance = Math.hypot(a.x - b.x, a.y - b.y);
+      gestureMoved = true;
+      detachPlayback();
+    }
+    canvas.setPointerCapture(event.pointerId);
+  });
+
+  canvas.addEventListener("pointermove", event => {
+    const point = localPoint(event);
+    const previous = gestures.get(event.pointerId);
+    if (previous) {
+      const motion = { x: (previous.motion?.x || 0) + point.x - previous.x, y: (previous.motion?.y || 0) + point.y - previous.y };
+      gestures.set(event.pointerId, { ...point, motion });
+      if (gestures.size === 2) {
+        const [a, b] = gestures.values();
+        const next = Math.hypot(a.x - b.x, a.y - b.y);
+        if (next > 8 && pinchDistance > 8) sky.scale(next / pinchDistance);
+        pinchDistance = next;
+      } else if (gestureMoved || Math.hypot(motion.x, motion.y) > 4) {
+        if (!gestureMoved) detachPlayback();
+        sky.orbit(gestureMoved ? point.x - previous.x : motion.x, gestureMoved ? point.y - previous.y : motion.y);
+        gestureMoved = true;
+        canvas.classList.add("dragging");
+      }
+      el("tip").hidden = true;
+      return;
+    }
+    if (event.pointerType !== "mouse") return;
+    const hits = sky.hits(point.x, point.y, false);
+    hoverId = hits[0]?.id || null;
+    canvas.classList.toggle("on-stream", Boolean(hoverId || sky.starAt(point.x, point.y)));
+    const tip = el("tip");
+    tip.hidden = !hits.length;
+    if (hits.length) {
+      const options = hits.flatMap(routesFor);
+      const { edge, direction } = options[0];
+      tip.textContent = options.length > 1 ? options.length + " 条星辉"
+        : (direction === "in" ? "流入 · " : "流出 · ") + edge.label + " · " + describeRoute(edge, direction).label;
+      tip.style.transform = "translate(" + Math.max(3, Math.min(point.x + 12, canvas.clientWidth - tip.offsetWidth - 3))
+        + "px," + Math.max(3, Math.min(point.y + 14, canvas.clientHeight - tip.offsetHeight - 3)) + "px)";
+    }
+  });
+
+  canvas.addEventListener("pointerup", event => {
+    if (!gestures.delete(event.pointerId)) return;
+    canvas.classList.remove("dragging");
+    if (!gestureMoved && !gestures.size) tap = { touch: event.pointerType === "touch" };
+  });
+  canvas.addEventListener("click", event => {
+    if (!tap) return;
+    const { touch } = tap;
+    tap = null;
+    const { x, y } = localPoint(event);
+    const hits = sky.hits(x, y, touch);
+    if (hits.length) linkAt(hits, x, y);
+    else {
+      const node = sky.starAt(x, y);
+      if (node) browse(node, true);
+    }
+  });
+  canvas.addEventListener("pointercancel", event => {
+    tap = null;
+    gestures.delete(event.pointerId);
+    canvas.classList.remove("dragging");
+  });
+  canvas.addEventListener("pointerleave", () => {
+    hoverId = null;
+    el("tip").hidden = true;
+  });
+
+  function zoom(factor) {
+    detachPlayback();
+    sky.scale(factor);
+  }
+
+  function syncMotion() {
+    const stopped = paused || playing?.phase === "paused" && !detached;
+    el("motion").textContent = stopped ? "继续流动" : "暂停流动";
+    el("motion").setAttribute("aria-pressed", String(stopped));
+  }
+
+  canvas.addEventListener("wheel", event => {
+    event.preventDefault();
+    zoom(Math.exp(-event.deltaY * .0016));
+  }, { passive: false });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      dismissRoutes();
+      showFollowChoices(false);
+      el("tip").hidden = true;
+    }
+    if (event.target !== canvas) return;
+    const rotation = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[event.key];
+    if (!rotation) return;
+    event.preventDefault();
+    detachPlayback();
+    sky.orbit(...rotation);
+  });
+
+  document.title = graph.data.title + " · 交互星图";
+  el("mode").textContent = graph.data.mode === "code" ? "交互星图" : "思维星图";
+  el("title").textContent = graph.data.title;
+  if (graph.data.description) {
+    el("intro").textContent = graph.data.description;
+    el("intro").hidden = false;
+  }
+  canvas.tabIndex = 0;
+  el("zoom-in").onclick = () => zoom(1.25);
+  el("zoom-out").onclick = () => zoom(.8);
+  el("up").onclick = () => browse(selected !== scope ? scope : graph.parent(scope));
+  el("overview").onclick = () => browse(root);
+  el("layer-toggle").onclick = () => {
+    overlapping = !overlapping;
+    el("layer-toggle").setAttribute("aria-pressed", String(overlapping));
+  };
+  el("motion").onclick = () => {
+    if (playing && !detached && playing.phase !== "done") togglePlayer();
+    else paused = !paused;
+    syncMotion();
+  };
+  el("follow-route").onclick = () => showFollowChoices(el("follow-choices").hidden);
+  el("close-detail").onclick = () => {
+    detailOpen = false;
+    syncInspector();
+    canvas.focus({ preventScroll: true });
+  };
+  el("play").onclick = () => { togglePlayer(); syncMotion(); };
+  el("replay").onclick = () => { if (playing) start(playing.scenario.id, playing.overview, playing.inlet); };
+  el("toggle").onclick = () => { traceCollapsed = true; syncInspector(); };
+  el("trace-expand").onclick = () => { traceCollapsed = false; syncInspector(); };
+
+  if (graph.scenarios.size) {
+    el("follow-route").hidden = false;
+    for (const scenario of graph.scenarios.values()) {
+      el("follow-choices").append(button(scenario.label, () => start(scenario.id)));
+      const choice = button(scenario.label, () => start(scenario.id, playing?.overview));
+      choice.dataset.scenario = scenario.id;
+      el("trace-choices").append(choice);
+    }
+    el("follow-choices").append(button("全景演示", () => start(playing?.scenario.id || graph.defaultScenario.id, true)));
+    el("follow-choices").append(button("继续当前跟随", () => {
+      if (playing) togglePlayer();
+      showFollowChoices(false);
+    }, "control resume-follow"));
+    const legend = el("legend");
+    for (const [symbol, label, cls] of [["✦", "串行", "serial"], ["⑂", "并行", "parallel"], ["▤", "批处理", "batch"], ["◆", "卡点", "hot"]]) {
+      const item = element("span");
+      item.append(element("span", symbol, "swatch " + cls), element("span", label));
+      legend.append(item);
+    }
+    legend.hidden = false;
+  }
+
+  updateCrumbs();
+  syncInspector();
+  requestAnimationFrame(updateFrame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1042 @@
+{
+  "schemaVersion": 1,
+  "title": "订单队列与批量处理",
+  "mode": "code",
+  "description": "两笔模拟订单先排队，满两笔后按到达顺序取出一批。批内逐笔处理，每笔并行校验库存和核算金额，两路汇合后才建单并返回订单号。",
+  "rootId": "order-flow",
+  "nodes": [
+    {
+      "id": "order-flow",
+      "label": "订单队列与批量处理",
+      "kind": "cluster",
+      "parentId": null
+    },
+    {
+      "id": "intake",
+      "label": "提交与排队",
+      "kind": "cluster",
+      "parentId": "order-flow",
+      "details": {
+        "summary": "用户独立提交订单，队列按到达先后保存。"
+      }
+    },
+    {
+      "id": "batch",
+      "label": "批量处理",
+      "kind": "cluster",
+      "parentId": "order-flow",
+      "details": {
+        "summary": "队列满两笔时取出一批，逐笔处理并记录回执。"
+      }
+    },
+    {
+      "id": "fulfillment",
+      "label": "校验与建单",
+      "kind": "cluster",
+      "parentId": "order-flow",
+      "details": {
+        "summary": "同一笔订单并行校验库存与核算金额，两项通过后创建订单。"
+      }
+    },
+    {
+      "id": "receipt",
+      "label": "用户回执",
+      "kind": "cluster",
+      "parentId": "order-flow",
+      "details": {
+        "summary": "为每笔订单返回订单号，再向批处理器确认完成。"
+      }
+    },
+    {
+      "id": "submit",
+      "label": "用户提交订单",
+      "kind": "event",
+      "parentId": "intake",
+      "details": {
+        "input": "商品编号、购买数量",
+        "output": "带请求编号的订单请求"
+      }
+    },
+    {
+      "id": "queue",
+      "label": "FIFO 入队",
+      "kind": "operation",
+      "parentId": "intake",
+      "details": {
+        "input": "带编号的订单请求",
+        "process": "将 A、B 按到达先后追加到队尾。"
+      }
+    },
+    {
+      "id": "worker",
+      "label": "批内逐笔处理",
+      "kind": "operation",
+      "parentId": "batch",
+      "details": {
+        "input": "队首两笔订单及逐笔回执",
+        "process": "为批次分配编号，按 A、B 的顺序处理。",
+        "output": "每次发出一笔订单，收到上一笔完成回执后再发送下一笔。"
+      }
+    },
+    {
+      "id": "batch-done",
+      "label": "批次完成",
+      "kind": "state",
+      "parentId": "batch",
+      "details": {
+        "output": "批次 BATCH-01 完成 2 笔，回执均已返回。"
+      }
+    },
+    {
+      "id": "dispatch-checks",
+      "label": "发起并行校验",
+      "kind": "operation",
+      "parentId": "fulfillment",
+      "details": {
+        "input": "当前订单",
+        "process": "同时发起库存校验和金额核算。"
+      }
+    },
+    {
+      "id": "inventory",
+      "label": "校验库存",
+      "kind": "operation",
+      "parentId": "fulfillment",
+      "details": {
+        "input": "商品、订购数量、可用库存",
+        "output": "库存是否满足本单需求"
+      }
+    },
+    {
+      "id": "pricing",
+      "label": "核算金额",
+      "kind": "operation",
+      "parentId": "fulfillment",
+      "details": {
+        "input": "订购数量、商品单价",
+        "process": "按当前单价乘以数量，核算订单金额。",
+        "output": "确认后的订单金额"
+      }
+    },
+    {
+      "id": "checks-ready",
+      "label": "汇合校验结果",
+      "kind": "operation",
+      "parentId": "fulfillment",
+      "details": {
+        "input": "库存结果与金额结果",
+        "process": "等两路结果都返回，且库存满足需求、金额已确认。",
+        "output": "允许创建订单的请求与确认金额"
+      }
+    },
+    {
+      "id": "create",
+      "label": "创建订单",
+      "kind": "operation",
+      "parentId": "fulfillment",
+      "details": {
+        "input": "已通过两项检查的订单请求",
+        "output": "订单号和确认金额"
+      }
+    },
+    {
+      "id": "send-receipt",
+      "label": "返回订单号",
+      "kind": "operation",
+      "parentId": "receipt",
+      "details": {
+        "input": "请求编号、订单号、金额",
+        "output": "向相应用户返回订单号，并回传完成回执。"
+      }
+    },
+    {
+      "id": "batch-window",
+      "label": "等待凑批",
+      "kind": "operation",
+      "parentId": "intake",
+      "details": {
+        "process": "第一笔 A 等在队首，第二笔 B 到达后按原顺序形成一批。"
+      }
+    },
+    {
+      "id": "open-batch",
+      "label": "合批取单",
+      "kind": "operation",
+      "parentId": "batch",
+      "details": {
+        "input": "队首订单 A 和 B",
+        "output": "已编号的批次 BATCH-01，保持 A 在 B 前。"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "id": "enqueue-out",
+      "nodeId": "submit",
+      "direction": "out",
+      "kind": "data",
+      "payloadType": "order-request",
+      "label": "请求入队",
+      "fields": {
+        "requestId": "请求编号",
+        "sku": "商品",
+        "quantity": "订购数量"
+      }
+    },
+    {
+      "id": "enqueue-in",
+      "nodeId": "queue",
+      "direction": "in",
+      "kind": "data",
+      "payloadType": "order-request",
+      "label": "请求入队",
+      "fields": {
+        "requestId": "请求编号",
+        "sku": "商品",
+        "quantity": "订购数量"
+      }
+    },
+    {
+      "id": "dequeue-batch-out",
+      "nodeId": "batch-window",
+      "direction": "out",
+      "kind": "data",
+      "payloadType": "order-batch",
+      "label": "按到达顺序取出一批",
+      "fields": {
+        "batchId": "批次编号",
+        "requests": "队首两笔请求"
+      }
+    },
+    {
+      "id": "dequeue-batch-in",
+      "nodeId": "open-batch",
+      "direction": "in",
+      "kind": "data",
+      "payloadType": "order-batch",
+      "label": "按到达顺序取出一批",
+      "fields": {
+        "batchId": "批次编号",
+        "requests": "队首两笔请求"
+      }
+    },
+    {
+      "id": "dispatch-item-out",
+      "nodeId": "worker",
+      "direction": "out",
+      "kind": "data",
+      "payloadType": "order-request",
+      "label": "派发一笔订单",
+      "fields": {
+        "batchId": "所属批次",
+        "requestId": "当前请求"
+      }
+    },
+    {
+      "id": "dispatch-item-in",
+      "nodeId": "dispatch-checks",
+      "direction": "in",
+      "kind": "data",
+      "payloadType": "order-request",
+      "label": "派发一笔订单",
+      "fields": {
+        "batchId": "所属批次",
+        "requestId": "当前请求"
+      }
+    },
+    {
+      "id": "check-stock-out",
+      "nodeId": "dispatch-checks",
+      "direction": "out",
+      "kind": "data",
+      "payloadType": "stock-request",
+      "label": "发起库存校验",
+      "fields": {
+        "sku": "商品",
+        "quantity": "所需数量"
+      }
+    },
+    {
+      "id": "check-stock-in",
+      "nodeId": "inventory",
+      "direction": "in",
+      "kind": "data",
+      "payloadType": "stock-request",
+      "label": "发起库存校验",
+      "fields": {
+        "sku": "商品",
+        "quantity": "所需数量"
+      }
+    },
+    {
+      "id": "calculate-amount-out",
+      "nodeId": "dispatch-checks",
+      "direction": "out",
+      "kind": "data",
+      "payloadType": "pricing-request",
+      "label": "发起金额核算",
+      "fields": {
+        "sku": "商品",
+        "quantity": "所需数量",
+        "unitPrice": "单价"
+      }
+    },
+    {
+      "id": "calculate-amount-in",
+      "nodeId": "pricing",
+      "direction": "in",
+      "kind": "data",
+      "payloadType": "pricing-request",
+      "label": "发起金额核算",
+      "fields": {
+        "sku": "商品",
+        "quantity": "所需数量",
+        "unitPrice": "单价"
+      }
+    },
+    {
+      "id": "stock-result-out",
+      "nodeId": "inventory",
+      "direction": "out",
+      "kind": "data",
+      "payloadType": "stock-result",
+      "label": "返回库存结果",
+      "fields": {
+        "available": "可用库存",
+        "passed": "库存是否满足订单"
+      }
+    },
+    {
+      "id": "stock-result-in",
+      "nodeId": "checks-ready",
+      "direction": "in",
+      "kind": "data",
+      "payloadType": "stock-result",
+      "label": "返回库存结果",
+      "fields": {
+        "available": "可用库存",
+        "passed": "库存是否满足订单"
+      }
+    },
+    {
+      "id": "amount-result-out",
+      "nodeId": "pricing",
+      "direction": "out",
+      "kind": "data",
+      "payloadType": "pricing-result",
+      "label": "返回核算金额",
+      "fields": {
+        "total": "确认金额"
+      }
+    },
+    {
+      "id": "amount-result-in",
+      "nodeId": "checks-ready",
+      "direction": "in",
+      "kind": "data",
+      "payloadType": "pricing-result",
+      "label": "返回核算金额",
+      "fields": {
+        "total": "确认金额"
+      }
+    },
+    {
+      "id": "create-approved-order-out",
+      "nodeId": "checks-ready",
+      "direction": "out",
+      "kind": "data",
+      "payloadType": "approved-order",
+      "label": "两项完成后建单",
+      "fields": {
+        "requestId": "请求编号",
+        "total": "确认金额"
+      }
+    },
+    {
+      "id": "create-approved-order-in",
+      "nodeId": "create",
+      "direction": "in",
+      "kind": "data",
+      "payloadType": "approved-order",
+      "label": "两项完成后建单",
+      "fields": {
+        "requestId": "请求编号",
+        "total": "确认金额"
+      }
+    },
+    {
+      "id": "deliver-receipt-out",
+      "nodeId": "create",
+      "direction": "out",
+      "kind": "data",
+      "payloadType": "order-receipt",
+      "label": "发送订单号",
+      "fields": {
+        "requestId": "请求编号",
+        "orderNumber": "订单号",
+        "total": "确认金额"
+      }
+    },
+    {
+      "id": "deliver-receipt-in",
+      "nodeId": "send-receipt",
+      "direction": "in",
+      "kind": "data",
+      "payloadType": "order-receipt",
+      "label": "发送订单号",
+      "fields": {
+        "requestId": "请求编号",
+        "orderNumber": "订单号",
+        "total": "确认金额"
+      }
+    },
+    {
+      "id": "acknowledge-item-out",
+      "nodeId": "send-receipt",
+      "direction": "out",
+      "kind": "data",
+      "payloadType": "completed-item",
+      "label": "逐笔确认完成",
+      "fields": {
+        "requestId": "请求编号",
+        "orderNumber": "已返回的订单号"
+      }
+    },
+    {
+      "id": "acknowledge-item-in",
+      "nodeId": "worker",
+      "direction": "in",
+      "kind": "data",
+      "payloadType": "completed-item",
+      "label": "逐笔确认完成",
+      "fields": {
+        "requestId": "请求编号",
+        "orderNumber": "已返回的订单号"
+      }
+    },
+    {
+      "id": "finish-batch-out",
+      "nodeId": "worker",
+      "direction": "out",
+      "kind": "data",
+      "payloadType": "batch-summary",
+      "label": "提交批次结果",
+      "fields": {
+        "orderNumbers": "本批已返回的订单号",
+        "processed": "已处理的订单数"
+      }
+    },
+    {
+      "id": "finish-batch-in",
+      "nodeId": "batch-done",
+      "direction": "in",
+      "kind": "data",
+      "payloadType": "batch-summary",
+      "label": "提交批次结果",
+      "fields": {
+        "orderNumbers": "本批已返回的订单号",
+        "processed": "已处理的订单数"
+      }
+    },
+    {
+      "id": "buffer-order-out",
+      "nodeId": "queue",
+      "direction": "out",
+      "kind": "data",
+      "payloadType": "order-request",
+      "label": "追加到待处理队列",
+      "fields": {
+        "requestId": "按到达顺序追加的订单编号"
+      }
+    },
+    {
+      "id": "buffer-order-in",
+      "nodeId": "batch-window",
+      "direction": "in",
+      "kind": "data",
+      "payloadType": "order-request",
+      "label": "追加到待处理队列",
+      "fields": {
+        "requestId": "按到达顺序追加的订单编号"
+      }
+    },
+    {
+      "id": "start-batch-out",
+      "nodeId": "open-batch",
+      "direction": "out",
+      "kind": "data",
+      "payloadType": "order-batch",
+      "label": "按队列顺序处理",
+      "fields": {
+        "batchId": "批次编号",
+        "requests": "先 A，后 B"
+      }
+    },
+    {
+      "id": "start-batch-in",
+      "nodeId": "worker",
+      "direction": "in",
+      "kind": "data",
+      "payloadType": "order-batch",
+      "label": "按队列顺序处理",
+      "fields": {
+        "batchId": "批次编号",
+        "requests": "先 A，后 B"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "enqueue",
+      "kind": "data",
+      "from": "enqueue-out",
+      "to": "enqueue-in",
+      "label": "请求入队"
+    },
+    {
+      "id": "dequeue-batch",
+      "kind": "data",
+      "from": "dequeue-batch-out",
+      "to": "dequeue-batch-in",
+      "label": "按到达顺序取出一批",
+      "branchId": "dequeue-batch",
+      "condition": "队列已积累至少两笔订单"
+    },
+    {
+      "id": "dispatch-item",
+      "kind": "data",
+      "from": "dispatch-item-out",
+      "to": "dispatch-item-in",
+      "label": "派发一笔订单"
+    },
+    {
+      "id": "check-stock",
+      "kind": "data",
+      "from": "check-stock-out",
+      "to": "check-stock-in",
+      "label": "发起库存校验"
+    },
+    {
+      "id": "calculate-amount",
+      "kind": "data",
+      "from": "calculate-amount-out",
+      "to": "calculate-amount-in",
+      "label": "发起金额核算"
+    },
+    {
+      "id": "stock-result",
+      "kind": "data",
+      "from": "stock-result-out",
+      "to": "stock-result-in",
+      "label": "返回库存结果"
+    },
+    {
+      "id": "amount-result",
+      "kind": "data",
+      "from": "amount-result-out",
+      "to": "amount-result-in",
+      "label": "返回核算金额"
+    },
+    {
+      "id": "create-approved-order",
+      "kind": "data",
+      "from": "create-approved-order-out",
+      "to": "create-approved-order-in",
+      "label": "两项完成后建单",
+      "branchId": "create-approved-order",
+      "condition": "库存校验通过且金额已确认"
+    },
+    {
+      "id": "deliver-receipt",
+      "kind": "data",
+      "from": "deliver-receipt-out",
+      "to": "deliver-receipt-in",
+      "label": "发送订单号"
+    },
+    {
+      "id": "acknowledge-item",
+      "kind": "data",
+      "from": "acknowledge-item-out",
+      "to": "acknowledge-item-in",
+      "label": "逐笔确认完成"
+    },
+    {
+      "id": "finish-batch",
+      "kind": "data",
+      "from": "finish-batch-out",
+      "to": "finish-batch-in",
+      "label": "提交批次结果"
+    },
+    {
+      "id": "buffer-order",
+      "kind": "data",
+      "from": "buffer-order-out",
+      "to": "buffer-order-in",
+      "label": "追加到待处理队列"
+    },
+    {
+      "id": "start-batch",
+      "kind": "data",
+      "from": "start-batch-out",
+      "to": "start-batch-in",
+      "label": "按队列顺序处理"
+    }
+  ],
+  "sources": [
+    {
+      "id": "order-prompt",
+      "kind": "prompt",
+      "locator": "用户提供的原始订单示例",
+      "excerpt": "用户提交订单 → 校验库存 → 创建订单 → 返回订单号"
+    },
+    {
+      "id": "batch-prompt",
+      "kind": "prompt",
+      "locator": "用户补充的场景要求",
+      "excerpt": "有排队处理，批量处理，并行处理等逻辑。"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "fifo-batch-success",
+      "entryNodeId": "submit",
+      "label": "两笔订单从排队到回执",
+      "sample": {
+        "批次": "BATCH-01",
+        "订单 A": "SKU-01 × 1，可用 8 件，¥39.00，订单号 DEMO-1001",
+        "订单 B": "SKU-02 × 2，可用 5 件，¥49.00，订单号 DEMO-1002"
+      },
+      "loop": false,
+      "claims": [
+        {
+          "text": "示例包含订单提交、库存校验、建单和返回订单号。",
+          "status": "fact",
+          "sourceIds": [
+            "order-prompt"
+          ]
+        },
+        {
+          "text": "示例展示排队、批量处理与并行处理。",
+          "status": "fact",
+          "sourceIds": [
+            "batch-prompt"
+          ]
+        },
+        {
+          "text": "队列满两笔成批，按 FIFO 逐笔处理，单笔的库存及金额检查并行。",
+          "status": "inferred",
+          "sourceIds": [
+            "batch-prompt"
+          ],
+          "note": "批量阈值、金额逻辑、处理顺序及订单数据为演示成功场景采用的设定。"
+        }
+      ],
+      "steps": [
+        {
+          "kind": "event",
+          "nodeId": "submit",
+          "label": "用户提交订单 A · SKU-01 × 1",
+          "ms": 450
+        },
+        {
+          "kind": "transfer",
+          "edgeId": "enqueue",
+          "payload": "订单 A → 队列",
+          "ms": 650
+        },
+        {
+          "kind": "transfer",
+          "edgeId": "buffer-order",
+          "payload": "订单 A 入队",
+          "ms": 370
+        },
+        {
+          "kind": "run",
+          "nodeId": "batch-window",
+          "label": "队列 [A] · 等待第二笔订单",
+          "ms": 1500
+        },
+        {
+          "kind": "event",
+          "nodeId": "submit",
+          "label": "用户提交订单 B · SKU-02 × 2",
+          "ms": 450
+        },
+        {
+          "kind": "transfer",
+          "edgeId": "enqueue",
+          "payload": "订单 B → 队列",
+          "ms": 650
+        },
+        {
+          "kind": "transfer",
+          "edgeId": "buffer-order",
+          "payload": "订单 B 入队",
+          "ms": 370
+        },
+        {
+          "kind": "run",
+          "nodeId": "batch-window",
+          "label": "队列 [A, B] · 达到批量阈值",
+          "ms": 750
+        },
+        {
+          "kind": "choose",
+          "edgeId": "dequeue-batch",
+          "label": "队列有两笔 · 按 A、B 的顺序取出",
+          "ms": 480
+        },
+        {
+          "kind": "transfer",
+          "edgeId": "dequeue-batch",
+          "payload": "BATCH-01 · [A, B]",
+          "ms": 880
+        },
+        {
+          "kind": "run",
+          "nodeId": "open-batch",
+          "label": "将队首两笔封装成 BATCH-01",
+          "ms": 510
+        },
+        {
+          "kind": "transfer",
+          "edgeId": "start-batch",
+          "payload": "BATCH-01 · 先 A，后 B",
+          "ms": 440
+        },
+        {
+          "kind": "run",
+          "nodeId": "worker",
+          "label": "开始处理 BATCH-01 · 每次处理一笔",
+          "ms": 650
+        },
+        {
+          "kind": "repeat",
+          "items": [
+            {
+              "label": "订单 A",
+              "steps": [
+                {
+                  "kind": "transfer",
+                  "edgeId": "dispatch-item",
+                  "payload": "订单 A · SKU-01 × 1",
+                  "ms": 650
+                },
+                {
+                  "kind": "fork",
+                  "id": "checks-a",
+                  "branches": [
+                    {
+                      "id": "stock",
+                      "steps": [
+                        {
+                          "kind": "transfer",
+                          "edgeId": "check-stock",
+                          "payload": "SKU-01 · 需求 1 件",
+                          "ms": 540
+                        },
+                        {
+                          "kind": "run",
+                          "nodeId": "inventory",
+                          "label": "可用 8 件，满足需求 1 件",
+                          "ms": 830
+                        },
+                        {
+                          "kind": "transfer",
+                          "edgeId": "stock-result",
+                          "payload": "库存校验通过",
+                          "ms": 570
+                        }
+                      ]
+                    },
+                    {
+                      "id": "amount",
+                      "steps": [
+                        {
+                          "kind": "transfer",
+                          "edgeId": "calculate-amount",
+                          "payload": "¥39.00 × 1",
+                          "ms": 540
+                        },
+                        {
+                          "kind": "run",
+                          "nodeId": "pricing",
+                          "label": "确认合计 ¥39.00",
+                          "ms": 1250
+                        },
+                        {
+                          "kind": "transfer",
+                          "edgeId": "amount-result",
+                          "payload": "金额 ¥39.00",
+                          "ms": 570
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "join",
+                  "forkId": "checks-a",
+                  "nodeId": "checks-ready",
+                  "ms": 550
+                },
+                {
+                  "kind": "choose",
+                  "edgeId": "create-approved-order",
+                  "label": "库存通过，金额已确认",
+                  "ms": 480
+                },
+                {
+                  "kind": "transfer",
+                  "edgeId": "create-approved-order",
+                  "payload": "订单 A · ¥39.00",
+                  "ms": 510
+                },
+                {
+                  "kind": "run",
+                  "nodeId": "create",
+                  "label": "创建订单 DEMO-1001",
+                  "ms": 620
+                },
+                {
+                  "kind": "transfer",
+                  "edgeId": "deliver-receipt",
+                  "payload": "DEMO-1001 · ¥39.00",
+                  "ms": 650
+                },
+                {
+                  "kind": "run",
+                  "nodeId": "send-receipt",
+                  "label": "用户收到订单号 DEMO-1001",
+                  "ms": 850
+                },
+                {
+                  "kind": "transfer",
+                  "edgeId": "acknowledge-item",
+                  "payload": "请求 A 已完成",
+                  "ms": 650
+                }
+              ]
+            },
+            {
+              "label": "订单 B",
+              "steps": [
+                {
+                  "kind": "transfer",
+                  "edgeId": "dispatch-item",
+                  "payload": "订单 B · SKU-02 × 2",
+                  "ms": 650
+                },
+                {
+                  "kind": "fork",
+                  "id": "checks-b",
+                  "branches": [
+                    {
+                      "id": "stock",
+                      "steps": [
+                        {
+                          "kind": "transfer",
+                          "edgeId": "check-stock",
+                          "payload": "SKU-02 · 需求 2 件",
+                          "ms": 540
+                        },
+                        {
+                          "kind": "run",
+                          "nodeId": "inventory",
+                          "label": "可用 5 件，满足需求 2 件",
+                          "ms": 830
+                        },
+                        {
+                          "kind": "transfer",
+                          "edgeId": "stock-result",
+                          "payload": "库存校验通过",
+                          "ms": 570
+                        }
+                      ]
+                    },
+                    {
+                      "id": "amount",
+                      "steps": [
+                        {
+                          "kind": "transfer",
+                          "edgeId": "calculate-amount",
+                          "payload": "¥24.50 × 2",
+                          "ms": 540
+                        },
+                        {
+                          "kind": "run",
+                          "nodeId": "pricing",
+                          "label": "确认合计 ¥49.00",
+                          "ms": 1250
+                        },
+                        {
+                          "kind": "transfer",
+                          "edgeId": "amount-result",
+                          "payload": "金额 ¥49.00",
+                          "ms": 570
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "join",
+                  "forkId": "checks-b",
+                  "nodeId": "checks-ready",
+                  "ms": 550
+                },
+                {
+                  "kind": "choose",
+                  "edgeId": "create-approved-order",
+                  "label": "库存通过，金额已确认",
+                  "ms": 480
+                },
+                {
+                  "kind": "transfer",
+                  "edgeId": "create-approved-order",
+                  "payload": "订单 B · ¥49.00",
+                  "ms": 510
+                },
+                {
+                  "kind": "run",
+                  "nodeId": "create",
+                  "label": "创建订单 DEMO-1002",
+                  "ms": 620
+                },
+                {
+                  "kind": "transfer",
+                  "edgeId": "deliver-receipt",
+                  "payload": "DEMO-1002 · ¥49.00",
+                  "ms": 650
+                },
+                {
+                  "kind": "run",
+                  "nodeId": "send-receipt",
+                  "label": "用户收到订单号 DEMO-1002",
+                  "ms": 850
+                },
+                {
+                  "kind": "transfer",
+                  "edgeId": "acknowledge-item",
+                  "payload": "请求 B 已完成",
+                  "ms": 650
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "transfer",
+          "edgeId": "finish-batch",
+          "payload": "2 笔均完成 · DEMO-1001、DEMO-1002",
+          "ms": 710
+        },
+        {
+          "kind": "finish",
+          "nodeId": "batch-done",
+          "label": "BATCH-01 完成 · 已返回两个订单号",
+          "ms": 1700
+        }
+      ]
+    }
+  ],
+  "layout": {
+    "primaryScenario": "fifo-batch-success",
+    "positions": {
+      "intake": [
+        -1.02,
+        0.24,
+        -0.08
+      ],
+      "batch": [
+        -0.35,
+        -0.18,
+        0.22
+      ],
+      "fulfillment": [
+        0.42,
+        0.24,
+        -0.19
+      ],
+      "receipt": [
+        1.03,
+        -0.15,
+        0.17
+      ],
+      "submit": [
+        -0.93,
+        -0.08,
+        0.16
+      ],
+      "queue": [
+        -0.04,
+        0.24,
+        0.03
+      ],
+      "batch-window": [
+        0.87,
+        -0.04,
+        -0.18
+      ],
+      "open-batch": [
+        -0.9,
+        0.18,
+        0.14
+      ],
+      "worker": [
+        -0.06,
+        -0.14,
+        -0.16
+      ],
+      "batch-done": [
+        0.86,
+        0.13,
+        0.19
+      ],
+      "dispatch-checks": [
+        -1.04,
+        0,
+        0.16
+      ],
+      "inventory": [
+        -0.36,
+        0.65,
+        -0.08
+      ],
+      "pricing": [
+        -0.36,
+        -0.65,
+        0.14
+      ],
+      "checks-ready": [
+        0.37,
+        0,
+        -0.13
+      ],
+      "create": [
+        1.02,
+        0.08,
+        0.09
+      ],
+      "send-receipt": [
+        0,
+        0,
+        0
+      ]
+    },
+    "colors": {
+      "intake": "#88b7fa",
+      "batch": "#ffc281",
+      "fulfillment": "#9e9eff",
+      "receipt": "#8ceeb9",
+      "inventory": "#88b7fa",
+      "pricing": "#f489be"
+    },
+    "constellations": {
+      "intake": "queue",
+      "batch": "batch",
+      "fulfillment": "parallel",
+      "receipt": "galaxy"
+    }
+  }
+}
