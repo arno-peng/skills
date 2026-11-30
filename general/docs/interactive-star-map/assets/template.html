@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>交互星图</title>
+  <style>@@CSS@@</style>
+</head>
+<body>
+  <main class="world" id="scene" aria-label="交互星图">
+    <canvas id="sky" aria-label="可旋转的三维流程空间"></canvas>
+    <div id="labels" aria-label="可展开的星团和可查看的星子"></div>
+    <div id="streams" aria-label="可跳转的星辉"></div>
+    <div id="packets" aria-hidden="true"></div>
+    <header class="mast">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><span id="mode">交互星图</span></div>
+      <div class="view-tools">
+        <button class="control return-focus" id="up" type="button" hidden>← 返回</button>
+        <div class="follow-tools">
+          <button class="control follow-button" id="follow-route" type="button" aria-expanded="false" aria-controls="follow-choices" hidden>▶ 跟随全链路</button>
+          <div class="follow-choices" id="follow-choices" role="group" aria-label="选择一套操作" hidden></div>
+        </div>
+        <button type="button" class="control overview-button" id="overview" aria-pressed="true">全景</button>
+        <button type="button" class="control layer-toggle" id="layer-toggle" aria-pressed="false" title="同时显示下一级星团和数据流">叠加层级</button>
+      </div>
+    </header>
+    <div class="hero"><h1 id="title"></h1><p id="intro" hidden></p></div>
+    <nav class="level-bar" id="level-nav" aria-label="星团层级" hidden><div class="level-path" id="crumbs"></div></nav>
+    <div class="bottom">
+      <p class="help">点星团展开 · 点星辉飞往相邻星团 · 拖动旋转</p>
+      <div class="flow-legend" id="legend" aria-label="图例" hidden></div>
+      <div class="camera-tools" role="group" aria-label="相机和动画">
+        <button class="control pause-label" id="motion" type="button" aria-pressed="false">暂停流动</button>
+        <button class="control" id="zoom-out" type="button" aria-label="缩小">−</button>
+        <button class="control" id="zoom-in" type="button" aria-label="放大">+</button>
+      </div>
+    </div>
+    <div class="flow-tooltip" id="tip" role="status" hidden></div>
+    <div id="routes" class="route-popover" hidden></div>
+    <div id="cue" class="scene-cue" aria-hidden="true" hidden></div>
+    <aside class="inspector" id="dock" aria-labelledby="selected" hidden>
+      <header class="inspector-bar" id="inspector-header">
+        <div><div class="inspector-location" id="inspector-location"></div><h2 id="selected" tabindex="-1"></h2></div>
+        <button id="close-detail" class="control" type="button" aria-label="关闭详情">×</button>
+      </header>
+      <div class="inspector-tabs" id="inspector-tabs" role="group" aria-label="详情栏目"></div>
+      <div class="inspector-scroll" id="details"></div>
+      <section class="trace-section inspector-scroll" id="player" aria-labelledby="trace-heading" hidden>
+        <div class="trace-head">
+          <strong id="trace-heading">跟踪一份数据</strong>
+          <div class="trace-actions">
+            <button type="button" class="control" id="play">暂停</button>
+            <button type="button" class="control" id="replay">↻ 重播</button>
+            <button type="button" class="control" id="toggle" aria-controls="player" aria-expanded="true">‹ 收起</button>
+          </div>
+        </div>
+        <p class="trace-status" id="status" role="status"></p>
+        <div class="trace-progress" id="progress" role="progressbar" aria-label="本轮数据流进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+        <div id="trace-evidence"></div>
+        <div class="trace-choices" id="trace-choices" role="group" aria-label="选择样例入口"></div>
+      </section>
+      <button type="button" class="control trace-entry" id="trace-expand" aria-controls="player" aria-expanded="false" hidden>数据跟踪 ›</button>
+    </aside>
+    <p class="sr-only" role="status" id="announcement"></p>
+  </main>
+  <noscript>请启用 JavaScript 以浏览交互星图。</noscript>
+  <script type="application/json" id="graph-data">@@DATA@@</script>
+  <script>@@MODEL@@</script>
+  <script>@@SKY@@</script>
+  <script>@@VIEW@@</script>
+</body>
+</html>

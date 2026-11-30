@@ -18,6 +18,15 @@
     "summary_zh": "为新仓库初始化共享 AI 上下文和同步骨架。"
   },
   {
+    "name": "interactive-star-map",
+    "scope": "general",
+    "category": "docs",
+    "path": "general/docs/interactive-star-map",
+    "portable": true,
+    "summary": "Turn code, architecture docs, or ideas into an offline interactive 3D star map.",
+    "summary_zh": "把代码、架构文档或想法生成离线 3D 交互星盘。"
+  },
+  {
     "name": "md-browser-preview",
     "scope": "general",
     "category": "docs",

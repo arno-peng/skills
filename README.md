@@ -80,6 +80,7 @@ Use `personal-custom/` when a skill is:
 |---|---|---|---|---|
 | `cross-tool-ai-sync` | General | AI Sync | Sync shared AI context across Codex, Cursor, and Claude. | `general/ai-sync/cross-tool-ai-sync/` |
 | `project-ai-sync-bootstrap` | General | AI Sync | Bootstrap shared AI context and sync scaffolding in a new repository. | `general/ai-sync/project-ai-sync-bootstrap/` |
+| `interactive-star-map` | General | Docs | Turn code, architecture docs, or ideas into an offline interactive 3D star map. | `general/docs/interactive-star-map/` |
 | `md-browser-preview` | General | Docs | Render Markdown to HTML and preview it in a browser. | `general/docs/md-browser-preview/` |
 | `sketch-to-android-ui-restore` | General | Design | Restore local Sketch designs into Android UI with configurable project paths and device validation. | `general/design/sketch-to-android-ui-restore/` |
 | `task-subagent-planner` | General | Planning | Turn task-marked requests into review-first subagent execution plans. | `general/planning/task-subagent-planner/` |
@@ -112,6 +113,29 @@ The same catalog is also available in machine-readable form:
 Copy the desired skill folders into a project's `.cursor/skills/` or `.codex/skills/` directory, keeping each skill folder self-contained with its `SKILL.md` and companion assets/scripts.
 
 For repeatable installs, prefer the included installer script instead of manual copying.
+
+### Interactive Star Map
+
+[`interactive-star-map`](./general/docs/interactive-star-map/SKILL.md) turns a codebase, architecture document, or set of ideas into an offline 3D star map. Expand clusters, follow links between them, and inspect the source evidence. Workflows with a defined sequence can also replay a concrete example.
+
+Install it for a Codex project with Python 3.9 or later. Run these commands from the target project's root.
+
+```bash
+git clone --branch develop --single-branch https://github.com/arno-peng/skills.git ../arno-skills
+python3 ../arno-skills/scripts/install_skill.py interactive-star-map --target-dir .agents/skills
+```
+
+In Codex, open the project and send a request like this. Replace the example paths with your own source material.
+
+> Use $interactive-star-map to map `docs/architecture.md` and `src/`. Trace one request from entry to output, replay a concrete example, and deliver `star-map.html` and `graph.json`.
+
+Open `star-map.html` in a browser. Keep `graph.json` to edit the map or regenerate the HTML. To build it directly, follow the [graph schema](./general/docs/interactive-star-map/references/graph.md) and run this from the project root.
+
+```bash
+python3 .agents/skills/interactive-star-map/scripts/build_star_map.py graph.json star-map.html
+```
+
+For a user-wide Codex install, use `--target-dir ~/.agents/skills` in the install command. If you already cloned this repository, reference that checkout in place of `../arno-skills`. [Codex skill discovery](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills)
 
 ### Installer Script
 

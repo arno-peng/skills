@@ -80,6 +80,7 @@ skills/
 |---|---|---|---|---|
 | `cross-tool-ai-sync` | General | AI Sync | 在 Codex、Cursor、Claude 之间同步共享 AI 上下文。 | `general/ai-sync/cross-tool-ai-sync/` |
 | `project-ai-sync-bootstrap` | General | AI Sync | 为新仓库初始化共享 AI 上下文和同步骨架。 | `general/ai-sync/project-ai-sync-bootstrap/` |
+| `interactive-star-map` | General | Docs | 把代码、架构文档或想法生成离线 3D 交互星盘。 | `general/docs/interactive-star-map/` |
 | `md-browser-preview` | General | Docs | 将 Markdown 渲染成 HTML 并在浏览器中预览。 | `general/docs/md-browser-preview/` |
 | `sketch-to-android-ui-restore` | General | Design | 将本地 Sketch 设计稿还原到 Android UI，支持可配置项目路径与真机验证。 | `general/design/sketch-to-android-ui-restore/` |
 | `task-subagent-planner` | General | Planning | 把任务型请求拆成待确认的 subagent 执行方案。 | `general/planning/task-subagent-planner/` |
@@ -112,6 +113,29 @@ skills/
 你可以把需要的 skill 目录复制到项目的 `.cursor/skills/` 或 `.codex/skills/` 下，并保持 skill 目录自包含，包括 `SKILL.md` 以及配套的 `scripts/`、`assets/`、`references/`、`agents/` 等子目录。
 
 如果需要重复安装，优先使用仓库自带脚本，而不是手写复制命令。
+
+### 交互星盘
+
+[`interactive-star-map`](./general/docs/interactive-star-map/SKILL.md) 把代码仓库、架构文档或一组想法变成离线 3D 星盘。你可以展开星团、沿连线导航并查看来源。对于执行顺序明确的流程，还可以回放一个具体样例。
+
+准备 Python 3.9 或更高版本。在目标项目的根目录运行以下命令，将 skill 安装到 Codex 的项目目录。
+
+```bash
+git clone --branch develop --single-branch https://github.com/arno-peng/skills.git ../arno-skills
+python3 ../arno-skills/scripts/install_skill.py interactive-star-map --target-dir .agents/skills
+```
+
+在 Codex 打开目标项目并发送下面这段话，把示例路径替换成你的资料路径。
+
+> 用 $interactive-star-map 根据 `docs/architecture.md` 和 `src/` 生成交互星盘。从请求入口追踪到输出，回放一个具体样例，并交付 `star-map.html` 和 `graph.json`。
+
+用浏览器打开 `star-map.html` 即可离线查看。保留 `graph.json` 便于修改和重新生成。你也可以按[图数据模型](./general/docs/interactive-star-map/references/graph.md)自行准备 `graph.json`，然后在项目根目录运行以下命令。
+
+```bash
+python3 .agents/skills/interactive-star-map/scripts/build_star_map.py graph.json star-map.html
+```
+
+如果希望所有本机 Codex 项目都能调用，将安装命令的目标改为 `--target-dir ~/.agents/skills`。如果已经克隆仓库，用现有副本的路径替换 `../arno-skills`。[Codex 技能加载目录](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills)
 
 ### 安装脚本
 
